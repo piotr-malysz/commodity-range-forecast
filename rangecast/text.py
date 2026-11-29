@@ -100,6 +100,7 @@ class Encoded:
     length: np.ndarray
     texts: list
     tone: np.ndarray | None = None
+    llm: np.ndarray | None = None
 
 
 def encode(docs: pd.DataFrame, vectors: dict[str, np.ndarray], max_sentences: int = 400) -> Encoded:

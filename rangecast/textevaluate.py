@@ -16,7 +16,7 @@ __all__ = ["HarQuantile", "MODELS", "SIDE", "event_panel", "walk_forward", "scor
 from .text import event_rows
 from .textmodel import TextAdjuster, attention_weights
 
-MODELS = ("base", "adjust_no_text", "text_novelty", "text_tone", "text_tfidf", "text_attention")
+MODELS = ("base", "adjust_no_text", "text_novelty", "text_tone", "text_tfidf", "text_attention", "text_llm")
 SIDE = ["har_1", "regime", "ret", "up_today", "down_today"]
 
 
@@ -32,6 +32,10 @@ def event_panel(feat: pd.DataFrame, docs: pd.DataFrame, horizon: int = 1) -> pd.
 
 
 def _doc_vectors(docs: pd.DataFrame, enc, train_ids: np.ndarray, kind: str) -> np.ndarray:
+    if kind == "llm":
+        vec = enc.llm.astype(float)
+        vec = (vec - vec[train_ids].mean(0)) / (vec[train_ids].std(0) + 1e-9)
+        return vec.astype(np.float32)
     if kind == "tone":
         return np.column_stack([enc.tone, enc.length - enc.length.mean()]).astype(np.float32)
     if kind == "novelty":
@@ -68,7 +72,7 @@ def walk_forward(feat: pd.DataFrame, docs: pd.DataFrame, enc, first_test_year: i
         test["base:p_up"] = p_up
         train_docs = np.unique(train["doc_id"].to_numpy())
         for name in models:
-            if name == "base":
+            if name == "base" or (name == "text_llm" and getattr(enc, "llm", None) is None):
                 continue
             if name == "adjust_no_text":
                 model, vec = TextAdjuster(text="none", seeds=seeds), None

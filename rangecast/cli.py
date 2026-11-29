@@ -4,9 +4,10 @@ import argparse
 import time
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 
-from . import data, evaluate, features, news, predict, report, text, textevaluate
+from . import data, evaluate, features, llm, news, predict, report, text, textevaluate
 from .textmodel import TextAdjuster
 
 
@@ -60,6 +61,40 @@ def _documents(args, feat):
     return news.daily_documents(feat, news.load_marketwatch_gold(folder), "marketwatch", args.window), 64
 
 
+def _student(args, report: bool = False):
+    folder = Path(args.data)
+    heads = news.load_reuters(folder)
+    labeled = llm.labeled_headlines(heads)
+    titles = heads["title"].drop_duplicates()
+    vocab = set()
+    for t in titles:
+        vocab.update(text.tokens(t))
+    vectors = text.load_glove(folder, vocab)
+    if report:
+        cv = llm.cross_validate(labeled, vectors, titles)
+        cv.to_csv(Path(args.out) / "llm_tagger_cv.csv", index=False)
+        _log("\n" + cv.round(3).to_string(index=False))
+    _log(f"training the headline tagger on {len(labeled)} teacher labels")
+    return llm.Student().fit(labeled["title"], labeled, vectors, titles)
+
+
+def cmd_llm_train(args) -> None:
+    Path(args.out).mkdir(parents=True, exist_ok=True)
+    student = _student(args, report=True)
+    sample = news.load_reuters(Path(args.data)).sample(20, random_state=1)["title"].tolist()
+    probs = student.predict(sample)
+    tags = pd.DataFrame({h: [llm.HEADS[h][k] for k in probs[h].argmax(1)] for h in llm.HEADS})
+    _log("\n" + pd.concat([pd.Series(sample, name="title").str[:70], tags], axis=1).to_string(index=False))
+
+
+def cmd_llm_label(args) -> None:
+    heads = news.load_reuters(Path(args.data))
+    titles = heads["title"].drop_duplicates().sample(args.n, random_state=args.seed).tolist()
+    out = llm.label_with_endpoint(titles, args.url, args.model)
+    out.to_csv(args.output, index=False)
+    _log(f"wrote {len(out)} labels to {args.output}")
+
+
 def cmd_news_build(args) -> None:
     _log(f"wrote {news.build_reuters(Path(args.reuters_dir), Path(args.data))}")
 
@@ -72,11 +107,20 @@ def cmd_text_evaluate(args) -> None:
     vocab = set()
     for t in docs["text"]:
         vocab.update(text.tokens(t))
-    enc = text.encode(docs, text.load_glove(Path(args.data), vocab), max_sentences)
+    vectors = text.load_glove(Path(args.data), vocab)
+    enc = text.encode(docs, vectors, max_sentences)
     _log(f"{len(docs)} documents, {int(enc.mask.sum())} sentences or headlines")
+    if args.text != "fomc":
+        student = _student(args)
+        enc.llm = llm.doc_features(docs, student)
+        if args.placebo:
+            rng = np.random.default_rng(0)
+            for kind in docs["kind"].unique():
+                idx = np.flatnonzero(docs["kind"].to_numpy() == kind)
+                enc.llm[idx] = enc.llm[rng.permutation(idx)]
     pred = textevaluate.walk_forward(feat, docs, enc, args.first_test_year, args.step, horizon=args.horizon, log=_log)
     tag = args.text if args.text == "fomc" else f"{args.text}_{args.window}"
-    tag = f"{tag}_h{args.horizon}"
+    tag = f"{tag}_h{args.horizon}" + ("_placebo" if args.placebo else "")
     pred.to_csv(out / f"text_predictions_{tag}.csv.gz", index=False)
     textevaluate.scores(pred).to_csv(out / f"text_scores_{tag}.csv", index=False)
     textevaluate.scores(pred, by="kind").to_csv(out / f"text_scores_by_kind_{tag}.csv", index=False)
@@ -112,7 +156,17 @@ def main(argv=None) -> None:
     p = sub.add_parser("news-build")
     p.add_argument("--reuters-dir", required=True)
     p.set_defaults(func=cmd_news_build)
+    p = sub.add_parser("llm-train")
+    p.set_defaults(func=cmd_llm_train)
+    p = sub.add_parser("llm-label")
+    p.add_argument("--url", default="http://localhost:11434/v1")
+    p.add_argument("--model", required=True)
+    p.add_argument("--n", type=int, default=1400)
+    p.add_argument("--seed", type=int, default=0)
+    p.add_argument("--output", default="teacher_labels_local.csv")
+    p.set_defaults(func=cmd_llm_label)
     p = sub.add_parser("text-evaluate")
+    p.add_argument("--placebo", action="store_true")
     p.add_argument("--text", choices=["fomc", "reuters", "marketwatch"], default="fomc")
     p.add_argument("--window", choices=["close", "preopen"], default="close")
     p.add_argument("--first-test-year", type=int, default=2010)

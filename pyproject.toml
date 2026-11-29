@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "commodity-range-forecast"
-version = "0.2.0"
+version = "0.3.0"
 description = "Quantile forecasts of tomorrow's high and low for commodity futures, with news and Fed text models"
 requires-python = ">=3.11"
 dependencies = [
@@ -23,7 +23,7 @@ dev = ["pytest>=8", "ruff>=0.6"]
 rangecast = "rangecast.cli:main"
 
 [tool.setuptools]
-packages = ["rangecast", "rangecast.eventdata"]
+packages = ["rangecast", "rangecast.eventdata", "rangecast.llmdata"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -38,3 +38,4 @@ select = ["E4", "E7", "E9", "F", "I"]
 
 [tool.setuptools.package-data]
 "rangecast.eventdata" = ["*.csv"]
+"rangecast.llmdata" = ["*.csv"]
