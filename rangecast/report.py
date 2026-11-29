@@ -1,0 +1,80 @@
+from __future__ import annotations
+
+from pathlib import Path
+
+import matplotlib
+
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
+
+from .features import TAUS
+
+INK = "#1f2933"
+MUTED = "#7b8794"
+COLORS = {"unscaled": "#9aa5b1", "empirical": "#7b8794", "har_quantile": "#2f6fae", "torch_mlp": "#c2571a", "torch_gru": "#3a8f5c"}
+
+
+def _style(ax):
+    for side in ("top", "right"):
+        ax.spines[side].set_visible(False)
+    ax.spines["left"].set_color(MUTED)
+    ax.spines["bottom"].set_color(MUTED)
+    ax.tick_params(colors=INK, labelsize=9)
+    ax.grid(alpha=0.25, linewidth=0.6)
+
+
+def plot_example(pred: pd.DataFrame, market: str, model: str, path: Path, start: str, end: str) -> None:
+    g = pred[(pred.market == market) & (pred.next_date >= start) & (pred.next_date <= end)].sort_values("next_date")
+    c, s = g["close"].to_numpy(), g["sigma"].to_numpy()
+    q = {tau: c * np.exp(s * g[f"{model}:up:{tau}"].to_numpy()) for tau in TAUS}
+    fig, ax = plt.subplots(figsize=(11, 4))
+    ax.fill_between(g.next_date, q[0.05], q[0.95], color=COLORS[model], alpha=0.15, lw=0, label="90% interval for tomorrow's high")
+    ax.fill_between(g.next_date, q[0.25], q[0.75], color=COLORS[model], alpha=0.3, lw=0, label="50% interval")
+    ax.plot(g.next_date, q[0.5], color=COLORS[model], lw=1.2, label="median forecast")
+    ax.plot(g.next_date, g.next_high, color=INK, lw=0, marker="o", ms=2.5, label="actual high")
+    ax.plot(g.next_date, g.close, color=MUTED, lw=0.8, label="previous close")
+    ax.set_title(f"{market}: tomorrow's high, {model}", fontsize=10, color=INK)
+    ax.legend(fontsize=8, frameon=False, ncol=3)
+    _style(ax)
+    fig.tight_layout()
+    fig.savefig(path, dpi=150)
+    plt.close(fig)
+
+
+def plot_calibration(pred: pd.DataFrame, models, path: Path) -> None:
+    fig, axes = plt.subplots(1, 2, figsize=(10, 4))
+    for ax, target in zip(axes, ("up", "down")):
+        y = pred[target].to_numpy()
+        for m in models:
+            hit = [np.mean(y <= pred[f"{m}:{target}:{tau}"].to_numpy()) for tau in TAUS]
+            ax.plot(TAUS, hit, marker="o", ms=3, color=COLORS[m], label=m)
+        ax.plot([0, 1], [0, 1], color=MUTED, lw=1, ls="--")
+        ax.set_xlabel("nominal quantile", fontsize=9)
+        ax.set_ylabel("share of outcomes below the forecast", fontsize=9)
+        ax.set_title("tomorrow's high" if target == "up" else "tomorrow's low", fontsize=10, color=INK)
+        _style(ax)
+    axes[0].legend(fontsize=8, frameon=False)
+    fig.tight_layout()
+    fig.savefig(path, dpi=150)
+    plt.close(fig)
+
+
+def markdown(df: pd.DataFrame, digits: int = 4) -> str:
+    cols = list(df.columns)
+    lines = ["| " + " | ".join(cols) + " |", "|" + "|".join(["---"] * len(cols)) + "|"]
+    for _, row in df.iterrows():
+        lines.append("| " + " | ".join(f"{v:.{digits}f}" if isinstance(v, (float, np.floating)) else str(v) for v in row) + " |")
+    return "\n".join(lines)
+
+
+def write_summary(out: Path) -> Path:
+    parts = ["# Results\n"]
+    for name, title in (("data_quality.csv", "Data quality"), ("scores.csv", "Pooled scores"), ("scores_by_market.csv", "Scores by market"), ("price_errors.csv", "Price errors of the median forecast")):
+        p = out / name
+        if p.exists():
+            parts += [f"## {title}\n", markdown(pd.read_csv(p)) + "\n"]
+    path = out / "summary.md"
+    path.write_text("\n".join(parts))
+    return path

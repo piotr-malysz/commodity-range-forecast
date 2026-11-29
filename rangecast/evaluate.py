@@ -1,0 +1,112 @@
+from __future__ import annotations
+
+import time
+
+import numpy as np
+import pandas as pd
+
+from .features import TARGETS, TAUS, usable
+from .models import Empirical, HarQuantile, TorchModel, Unscaled, pinball
+
+MODELS = ("unscaled", "empirical", "har_quantile", "torch_mlp", "torch_gru")
+
+
+def make(name: str):
+    if name == "unscaled":
+        return Unscaled()
+    if name == "empirical":
+        return Empirical()
+    if name == "har_quantile":
+        return HarQuantile()
+    return TorchModel(kind=name.split("_")[1])
+
+
+def _fit_predict(name: str, train: pd.DataFrame, test: pd.DataFrame, feat: pd.DataFrame) -> dict:
+    model = make(name)
+    if name.startswith("torch"):
+        return model.fit(train, feat).predict(test, feat)
+    return model.fit(train).predict(test)
+
+
+def walk_forward(feat: pd.DataFrame, first_test_year: int = 2010, step: int = 2, models=MODELS, min_train_years: int = 5, log=print) -> pd.DataFrame:
+    ok = usable(feat)
+    data = feat[ok]
+    last = int(data["next_date"].dt.year.max())
+    frames = []
+    for year in range(first_test_year, last + 1, step):
+        start, end = pd.Timestamp(f"{year}-01-01"), pd.Timestamp(f"{year + step}-01-01")
+        train = data[data["next_date"] < start]
+        test = data[(data["next_date"] >= start) & (data["next_date"] < end)]
+        if test.empty or train["next_date"].dt.year.nunique() < min_train_years:
+            continue
+        block = test[["market", "date", "next_date", "close", "sigma", "next_high", "next_low", *TARGETS]].copy()
+        for name in models:
+            t0 = time.time()
+            pred = _fit_predict(name, train, test, feat)
+            for t in TARGETS:
+                for k, tau in enumerate(TAUS):
+                    block[f"{name}:{t}:{tau}"] = pred[t][:, k]
+            log(f"{year}-{year + step - 1} {name}: {len(train)} train rows, {time.time() - t0:.0f}s")
+        frames.append(block)
+    return pd.concat(frames, ignore_index=True)
+
+
+def columns(pred: pd.DataFrame, name: str, target: str) -> np.ndarray:
+    return pred[[f"{name}:{target}:{tau}" for tau in TAUS]].to_numpy(float)
+
+
+def newey_west_t(d: np.ndarray, lags: int = 5) -> float:
+    d = np.asarray(d, float)
+    u = d - d.mean()
+    n = len(d)
+    s = u @ u / n
+    for lag in range(1, lags + 1):
+        s += 2.0 * (1.0 - lag / (lags + 1.0)) * (u[lag:] @ u[:-lag]) / n
+    return float(d.mean() / np.sqrt(s / n))
+
+
+def scores(pred: pd.DataFrame, models=MODELS, reference: str = "har_quantile", by: str | None = None) -> pd.DataFrame:
+    groups = [("all", pred)] if by is None else list(pred.groupby(by))
+    rows = []
+    for gname, g in groups:
+        for t in TARGETS:
+            y = g[t].to_numpy(float)
+            scale = 100.0 * g["sigma"].to_numpy(float)
+            losses = {m: pinball(y, columns(g, m, t)).mean(axis=1) * scale for m in models}
+            for m in models:
+                q = columns(g, m, t)
+                row = {
+                    "group": gname,
+                    "target": t,
+                    "model": m,
+                    "obs": len(g),
+                    "pinball_pct": float(losses[m].mean()),
+                    "skill_vs_unscaled_pct": float(100.0 * (1.0 - losses[m].mean() / losses["unscaled"].mean())) if "unscaled" in losses else np.nan,
+                    "skill_vs_empirical_pct": float(100.0 * (1.0 - losses[m].mean() / losses["empirical"].mean())) if "empirical" in losses else np.nan,
+                    "coverage_90": float(np.mean((y >= q[:, 0]) & (y <= q[:, -1]))),
+                    "coverage_80": float(np.mean((y >= q[:, 1]) & (y <= q[:, -2]))),
+                    "below_median": float(np.mean(y <= q[:, 3])),
+                }
+                if m != reference:
+                    daily = pd.Series(losses[reference] - losses[m]).groupby(g["next_date"].to_numpy()).sum()
+                    row["dm_t_vs_" + reference] = newey_west_t(daily.to_numpy())
+                rows.append(row)
+    return pd.DataFrame(rows)
+
+
+def price_errors(pred: pd.DataFrame, models=MODELS) -> pd.DataFrame:
+    rows = []
+    for m in models:
+        high = pred["close"] * np.exp(pred["sigma"] * pred[f"{m}:up:0.5"])
+        low = pred["close"] * np.exp(-pred["sigma"] * pred[f"{m}:down:0.5"])
+        err_h = np.abs(high / pred["next_high"] - 1.0)
+        err_l = np.abs(low / pred["next_low"] - 1.0)
+        rows.append({"model": m, "median_abs_error_high_pct": 100 * float(np.median(err_h)), "mean_abs_error_high_pct": 100 * float(np.mean(err_h)), "median_abs_error_low_pct": 100 * float(np.median(err_l))})
+    return pd.DataFrame(rows)
+
+
+def naive_price_errors(pred: pd.DataFrame) -> dict:
+    err = np.abs(pred["close"] / pred["next_high"] - 1.0)
+    return {"model": "tomorrow high = today's close", "median_abs_error_high_pct": 100 * float(np.median(err)), "mean_abs_error_high_pct": 100 * float(np.mean(err)), "median_abs_error_low_pct": 100 * float(np.median(np.abs(pred["close"] / pred["next_low"] - 1.0)))}
+
+

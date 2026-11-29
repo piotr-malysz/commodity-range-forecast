@@ -1,0 +1,69 @@
+from __future__ import annotations
+
+import numpy as np
+import pandas as pd
+
+TAUS = (0.05, 0.1, 0.25, 0.5, 0.75, 0.9, 0.95)
+TARGETS = ("up", "down")
+TABULAR = ["har_1", "har_5", "har_22", "regime", "ret", "gap", "up_today", "down_today", "close_location", "calendar_gap"]
+SEQUENCE = ["up_today", "down_today", "ret", "gap"]
+PARKINSON = 1.0 / (4.0 * np.log(2.0))
+
+
+def _market(df: pd.DataFrame, com: float, max_gap: float) -> pd.DataFrame:
+    df = df.sort_values("date").reset_index(drop=True)
+    o, h, lo, c = (df[k].to_numpy(float) for k in ("open", "high", "low", "close"))
+    prev = np.r_[np.nan, c[:-1]]
+    park = PARKINSON * np.log(h / lo) ** 2
+    var = pd.Series(park).ewm(com=com, min_periods=20).mean()
+    sigma = np.sqrt(var.to_numpy())
+    out = pd.DataFrame({"market": df["market"], "date": df["date"], "open": o, "high": h, "low": lo, "close": c, "sigma": sigma})
+    out["har_1"] = 0.5 * np.log(np.maximum(park, 1e-12) / var)
+    out["har_5"] = 0.5 * np.log(pd.Series(park).rolling(5).mean() / var)
+    out["har_22"] = 0.5 * np.log(pd.Series(park).rolling(22).mean() / var)
+    out["regime"] = 0.5 * np.log(var / var.rolling(250, min_periods=120).mean())
+    out["ret"] = np.log(c / prev) / sigma
+    out["gap"] = np.log(o / prev) / sigma
+    out["up_today"] = np.log(h / prev) / sigma
+    out["down_today"] = np.log(prev / lo) / sigma
+    out["close_location"] = (c - lo) / (h - lo) - 0.5
+    nxt = df["date"].shift(-1)
+    out["calendar_gap"] = np.log((nxt - df["date"]).dt.days.clip(1, 10).fillna(1.0))
+    out["next_date"] = nxt
+    out["next_high"] = df["high"].shift(-1)
+    out["next_low"] = df["low"].shift(-1)
+    out["next_open"] = df["open"].shift(-1)
+    out["up"] = np.log(out["next_high"] / c) / sigma
+    out["down"] = np.log(c / out["next_low"]) / sigma
+    out["roll_or_error"] = np.abs(np.log(out["next_open"] / c)) / sigma > max_gap
+    return out
+
+
+def build(df: pd.DataFrame, com: float = 20.0, max_gap: float = 10.0) -> pd.DataFrame:
+    parts = [_market(g, com, max_gap) for _, g in df.groupby("market", sort=True)]
+    out = pd.concat(parts, ignore_index=True)
+    for col in TABULAR + ["up", "down"]:
+        out[col] = out[col].clip(-15.0, 15.0)
+    return out
+
+
+def usable(feat: pd.DataFrame, need_target: bool = True) -> pd.Series:
+    cols = TABULAR + (list(TARGETS) if need_target else [])
+    ok = np.isfinite(feat[cols]).all(axis=1) & np.isfinite(feat["sigma"])
+    if need_target:
+        ok &= ~feat["roll_or_error"]
+    return ok
+
+
+def sequences(feat: pd.DataFrame, rows: np.ndarray, length: int) -> np.ndarray:
+    out = np.zeros((len(rows), length, len(SEQUENCE)), np.float32)
+    values = feat[SEQUENCE].to_numpy(np.float32)
+    sigma = feat["sigma"].to_numpy(np.float32)
+    market = feat["market"].to_numpy()
+    for k, i in enumerate(rows):
+        lo = max(0, i - length + 1)
+        while lo < i and market[lo] != market[i]:
+            lo += 1
+        block = values[lo : i + 1] * (sigma[lo : i + 1] / sigma[i])[:, None]
+        out[k, length - len(block) :] = np.nan_to_num(np.clip(block, -15, 15))
+    return out
