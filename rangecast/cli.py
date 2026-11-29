@@ -6,7 +6,8 @@ from pathlib import Path
 
 import pandas as pd
 
-from . import data, evaluate, features, predict, report
+from . import data, evaluate, features, news, predict, report, text, textevaluate
+from .textmodel import TextAdjuster
 
 
 def _log(msg: str) -> None:
@@ -50,6 +51,50 @@ def cmd_predict(args) -> None:
         print(table.T.to_string(header=False))
 
 
+def _documents(args, feat):
+    folder = Path(args.data)
+    if args.text == "fomc":
+        return text.load_documents(folder), 400
+    if args.text == "reuters":
+        return news.daily_documents(feat, news.load_reuters(folder), "reuters", args.window), 128
+    return news.daily_documents(feat, news.load_marketwatch_gold(folder), "marketwatch", args.window), 64
+
+
+def cmd_news_build(args) -> None:
+    _log(f"wrote {news.build_reuters(Path(args.reuters_dir), Path(args.data))}")
+
+
+def cmd_text_evaluate(args) -> None:
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    feat, _ = _features(args)
+    docs, max_sentences = _documents(args, feat)
+    vocab = set()
+    for t in docs["text"]:
+        vocab.update(text.tokens(t))
+    enc = text.encode(docs, text.load_glove(Path(args.data), vocab), max_sentences)
+    _log(f"{len(docs)} documents, {int(enc.mask.sum())} sentences or headlines")
+    pred = textevaluate.walk_forward(feat, docs, enc, args.first_test_year, args.step, horizon=args.horizon, log=_log)
+    tag = args.text if args.text == "fomc" else f"{args.text}_{args.window}"
+    tag = f"{tag}_h{args.horizon}"
+    pred.to_csv(out / f"text_predictions_{tag}.csv.gz", index=False)
+    textevaluate.scores(pred).to_csv(out / f"text_scores_{tag}.csv", index=False)
+    textevaluate.scores(pred, by="kind").to_csv(out / f"text_scores_by_kind_{tag}.csv", index=False)
+    textevaluate.scores(pred, by="market").to_csv(out / f"text_scores_by_market_{tag}.csv", index=False)
+    pd.concat([textevaluate.direction_tests(pred, lags=args.horizon + 1), textevaluate.direction_tests(pred, by="market", lags=args.horizon + 1)]).to_csv(out / f"text_direction_tests_{tag}.csv", index=False)
+    if args.horizon == 1 and args.text == "fomc":
+        panel = textevaluate.event_panel(feat, docs)
+        har = textevaluate.HarQuantile().fit(feat[features.usable(feat)])
+        base = har.predict(panel)
+        for t in features.TARGETS:
+            for k, tau in enumerate(features.TAUS):
+                panel[f"base:{t}:{tau}"] = base[t][:, k]
+        model = TextAdjuster(text="attention").fit(panel, textevaluate.SIDE, enc=enc)
+        ids = docs.index[(docs["kind"] == "statement") & (docs["release"] >= "2020-01-01")].to_numpy()
+        textevaluate.top_sentences(model, enc, docs, ids).to_csv(out / "text_attention_sentences.csv", index=False)
+    _log(f"wrote {out}")
+
+
 def main(argv=None) -> None:
     parser = argparse.ArgumentParser(prog="rangecast", description="Quantile forecasts of tomorrow's high and low for commodity futures")
     parser.add_argument("--data", default=str(data.DATA_DIR))
@@ -64,6 +109,16 @@ def main(argv=None) -> None:
     p.add_argument("--step", type=int, default=2)
     p.add_argument("--models", nargs="+", default=list(evaluate.MODELS))
     p.set_defaults(func=cmd_evaluate)
+    p = sub.add_parser("news-build")
+    p.add_argument("--reuters-dir", required=True)
+    p.set_defaults(func=cmd_news_build)
+    p = sub.add_parser("text-evaluate")
+    p.add_argument("--text", choices=["fomc", "reuters", "marketwatch"], default="fomc")
+    p.add_argument("--window", choices=["close", "preopen"], default="close")
+    p.add_argument("--first-test-year", type=int, default=2010)
+    p.add_argument("--step", type=int, default=2)
+    p.add_argument("--horizon", type=int, default=1)
+    p.set_defaults(func=cmd_text_evaluate)
     p = sub.add_parser("predict")
     p.add_argument("market", nargs="*")
     p.add_argument("--model", default="har_quantile")

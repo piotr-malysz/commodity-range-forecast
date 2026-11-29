@@ -1,0 +1,172 @@
+release,kind,rank,weight,sentence
+2020-01-29,statement,1,0.09373298287391663,The Committee decided to maintain the target range for the federal funds rate at 1-1/2 to 1-3/4 percent.
+2020-01-29,statement,2,0.09368898719549179,"In determining the timing and size of future adjustments to the target range for the federal funds rate, the Committee will assess realized and expected economic conditions relative to its maximum employment objective and its symmetric 2 percent inflation objective."
+2020-01-29,statement,3,0.09337868541479111,Market-based measures of inflation compensation remain low; survey-based measures of longer-term inflation expectations are little changed.
+2020-03-03,statement,1,0.26097989082336426,"However, the coronavirus poses evolving risks to economic activity."
+2020-03-03,statement,2,0.25329330563545227,"In light of these risks and in support of achieving its maximum employment and price stability goals, the Federal Open Market Committee decided today to lower the target range for the federal funds rate by 1/2 percentage point, to 1 to 1-1/4 percent."
+2020-03-03,statement,3,0.24904131889343262,The Committee is closely monitoring developments and their implications for the economic outlook and will use its tools and act as appropriate to support the economy.
+2020-03-15,statement,1,0.04284857586026192,The effects of the coronavirus will weigh on economic activity in the near term and pose risks to the economic outlook.
+2020-03-15,statement,2,0.042155731469392776,"In light of these developments, the Committee decided to lower the target range for the federal funds rate to 0 to 1/4 percent."
+2020-03-15,statement,3,0.04208631440997124,"In determining the timing and size of future adjustments to the stance of monetary policy, the Committee will assess realized and expected economic conditions relative to its maximum employment objective and its symmetric 2 percent inflation objective."
+2020-03-23,statement,1,0.05042608082294464,Federal Reserve announces extensive new measures to support the economy
+2020-03-23,statement,2,0.04811564087867737,Small deviations from these amounts for operational reasons are acceptable.
+2020-03-23,statement,3,0.048029135912656784,The Federal Reserve is committed to use its full range of tools to support the U.S. economy in this challenging time and thereby promote its maximum employment and price stability goals.
+2020-04-29,statement,1,0.07531621307134628,"The ongoing public health crisis will weigh heavily on economic activity, employment, and inflation in the near term, and poses considerable risks to the economic outlook over the medium term."
+2020-04-29,statement,2,0.07456254214048386,"In determining the timing and size of future adjustments to the stance of monetary policy, the Committee will assess realized and expected economic conditions relative to its maximum employment objective and its symmetric 2 percent inflation objective."
+2020-04-29,statement,3,0.07358048856258392,"In light of these developments, the Committee decided to maintain the target range for the federal funds rate at 0 to 1/4 percent."
+2020-06-10,statement,1,0.07511911541223526,"The ongoing public health crisis will weigh heavily on economic activity, employment, and inflation in the near term, and poses considerable risks to the economic outlook over the medium term."
+2020-06-10,statement,2,0.07436711341142654,"In determining the timing and size of future adjustments to the stance of monetary policy, the Committee will assess realized and expected economic conditions relative to its maximum employment objective and its symmetric 2 percent inflation objective."
+2020-06-10,statement,3,0.07338830083608627,"In light of these developments, the Committee decided to maintain the target range for the federal funds rate at 0 to 1/4 percent."
+2020-07-29,statement,1,0.07110577821731567,The path of the economy will depend significantly on the course of the virus.
+2020-07-29,statement,2,0.06972905248403549,"The ongoing public health crisis will weigh heavily on economic activity, employment, and inflation in the near term, and poses considerable risks to the economic outlook over the medium term."
+2020-07-29,statement,3,0.0690319761633873,"In determining the timing and size of future adjustments to the stance of monetary policy, the Committee will assess realized and expected economic conditions relative to its maximum employment objective and its symmetric 2 percent inflation objective."
+2020-09-16,statement,1,0.07066825777292252,The path of the economy will depend significantly on the course of the virus.
+2020-09-16,statement,2,0.06922617554664612,"The ongoing public health crisis will continue to weigh on economic activity, employment, and inflation in the near term, and poses considerable risks to the economic outlook over the medium term."
+2020-09-16,statement,3,0.06881836801767349,The Committee would be prepared to adjust the stance of monetary policy as appropriate if risks emerge that could impede the attainment of the Committee's goals.
+2020-11-05,statement,1,0.07080474495887756,The path of the economy will depend significantly on the course of the virus.
+2020-11-05,statement,2,0.06936123967170715,"The ongoing public health crisis will continue to weigh on economic activity, employment, and inflation in the near term, and poses considerable risks to the economic outlook over the medium term."
+2020-11-05,statement,3,0.06894368678331375,The Committee would be prepared to adjust the stance of monetary policy as appropriate if risks emerge that could impede the attainment of the Committee's goals.
+2020-12-16,statement,1,0.06656418740749359,The path of the economy will depend significantly on the course of the virus.
+2020-12-16,statement,2,0.06520665436983109,"The ongoing public health crisis will continue to weigh on economic activity, employment, and inflation in the near term, and poses considerable risks to the economic outlook over the medium term."
+2020-12-16,statement,3,0.06481676548719406,The Committee would be prepared to adjust the stance of monetary policy as appropriate if risks emerge that could impede the attainment of the Committee's goals.
+2021-01-27,statement,1,0.0657644271850586,"The path of the economy will depend significantly on the course of the virus, including progress on vaccinations."
+2021-01-27,statement,2,0.06530638784170151,"The ongoing public health crisis continues to weigh on economic activity, employment, and inflation, and poses considerable risks to the economic outlook."
+2021-01-27,statement,3,0.06486696004867554,The Committee would be prepared to adjust the stance of monetary policy as appropriate if risks emerge that could impede the attainment of the Committee's goals.
+2021-03-17,statement,1,0.06571722775697708,"The path of the economy will depend significantly on the course of the virus, including progress on vaccinations."
+2021-03-17,statement,2,0.06525532901287079,"The ongoing public health crisis continues to weigh on economic activity, employment, and inflation, and poses considerable risks to the economic outlook."
+2021-03-17,statement,3,0.06482388824224472,The Committee would be prepared to adjust the stance of monetary policy as appropriate if risks emerge that could impede the attainment of the Committee's goals.
+2021-04-28,statement,1,0.06253489851951599,"Inflation has risen, largely reflecting transitory factors."
+2021-04-28,statement,2,0.061252351850271225,"The path of the economy will depend significantly on the course of the virus, including progress on vaccinations."
+2021-04-28,statement,3,0.06089481711387634,"The ongoing public health crisis continues to weigh on the economy, and risks to the economic outlook remain."
+2021-06-16,statement,1,0.062177468091249466,"Inflation has risen, largely reflecting transitory factors."
+2021-06-16,statement,2,0.061772990971803665,"Progress on vaccinations will likely continue to reduce the effects of the public health crisis on the economy, but risks to the economic outlook remain."
+2021-06-16,statement,3,0.06172921881079674,The path of the economy will depend significantly on the course of the virus.
+2021-07-28,statement,1,0.062437865883111954,"Inflation has risen, largely reflecting transitory factors."
+2021-07-28,statement,2,0.06202660873532295,"Progress on vaccinations will likely continue to reduce the effects of the public health crisis on the economy, but risks to the economic outlook remain."
+2021-07-28,statement,3,0.060654398053884506,The path of the economy continues to depend on the course of the virus.
+2021-09-22,statement,1,0.05860118940472603,"Progress on vaccinations will likely continue to reduce the effects of the public health crisis on the economy, but risks to the economic outlook remain."
+2021-09-22,statement,2,0.05782359838485718,"Inflation is elevated, largely reflecting transitory factors."
+2021-09-22,statement,3,0.05761009454727173,"Since then, the economy has made progress toward these goals."
+2021-11-03,statement,1,0.052213069051504135,Risks to the economic outlook remain.
+2021-11-03,statement,2,0.04965602234005928,The path of the economy continues to depend on the course of the virus.
+2021-11-03,statement,3,0.04964582994580269,"Inflation is elevated, largely reflecting factors that are expected to be transitory."
+2021-12-15,statement,1,0.05483999475836754,The path of the economy continues to depend on the course of the virus.
+2021-12-15,statement,2,0.05478108301758766,"Job gains have been solid in recent months, and the unemployment rate has declined substantially."
+2021-12-15,statement,3,0.05456767976284027,The Committee would be prepared to adjust the stance of monetary policy as appropriate if risks emerge that could impede the attainment of the Committee's goals.
+2022-01-26,statement,1,0.06112678721547127,The path of the economy continues to depend on the course of the virus.
+2022-01-26,statement,2,0.061053261160850525,"Job gains have been solid in recent months, and the unemployment rate has declined substantially."
+2022-01-26,statement,3,0.060836151242256165,Indicators of economic activity and employment have continued to strengthen.
+2022-03-16,statement,1,0.08669505268335342,"Job gains have been strong in recent months, and the unemployment rate has declined substantially."
+2022-03-16,statement,2,0.08623998612165451,"In support of these goals, the Committee decided to raise the target range for the federal funds rate to 1/4 to 1/2 percent and anticipates that ongoing increases in the target range will be appropriate."
+2022-03-16,statement,3,0.08606031537055969,Indicators of economic activity and employment have continued to strengthen.
+2022-05-04,statement,1,0.06975612789392471,"Job gains have been robust in recent months, and the unemployment rate has declined substantially."
+2022-05-04,statement,2,0.069584421813488,The Committee is highly attentive to inflation risks.
+2022-05-04,statement,3,0.06925693154335022,"In support of these goals, the Committee decided to raise the target range for the federal funds rate to 3/4 to 1 percent and anticipates that ongoing increases in the target range will be appropriate."
+2022-06-15,statement,1,0.07450654357671738,The Committee is strongly committed to returning inflation to its 2 percent objective.
+2022-06-15,statement,2,0.07450065016746521,"Job gains have been robust in recent months, and the unemployment rate has remained low."
+2022-06-15,statement,3,0.07431039959192276,The Committee is highly attentive to inflation risks.
+2022-07-27,statement,1,0.07986707240343094,The Committee is strongly committed to returning inflation to its 2 percent objective.
+2022-07-27,statement,2,0.07972383499145508,"Nonetheless, job gains have been robust in recent months, and the unemployment rate has remained low."
+2022-07-27,statement,3,0.07968107610940933,The Committee is highly attentive to inflation risks.
+2022-09-21,statement,1,0.07971202582120895,The Committee is strongly committed to returning inflation to its 2 percent objective.
+2022-09-21,statement,2,0.07965511828660965,"Job gains have been robust in recent months, and the unemployment rate has remained low."
+2022-09-21,statement,3,0.07954329997301102,The Committee is highly attentive to inflation risks.
+2022-11-02,statement,1,0.06892367452383041,The Committee is strongly committed to returning inflation to its 2 percent objective.
+2022-11-02,statement,2,0.0688760057091713,"Job gains have been robust in recent months, and the unemployment rate has remained low."
+2022-11-02,statement,3,0.06878058612346649,The Committee is highly attentive to inflation risks.
+2022-12-14,statement,1,0.06896834820508957,The Committee is strongly committed to returning inflation to its 2 percent objective.
+2022-12-14,statement,2,0.06892210990190506,"Job gains have been robust in recent months, and the unemployment rate has remained low."
+2022-12-14,statement,3,0.0688224732875824,The Committee is highly attentive to inflation risks.
+2023-02-01,statement,1,0.07363752275705338,The Committee is strongly committed to returning inflation to its 2 percent objective.
+2023-02-01,statement,2,0.07360368967056274,"Job gains have been robust in recent months, and the unemployment rate has remained low."
+2023-02-01,statement,3,0.07345511764287949,The Committee is highly attentive to inflation risks.
+2023-03-22,statement,1,0.06163227930665016,The extent of these effects is uncertain.
+2023-03-22,statement,2,0.06125710532069206,The Committee is strongly committed to returning inflation to its 2 percent objective.
+2023-03-22,statement,3,0.06105614826083183,"In support of these goals, the Committee decided to raise the target range for the federal funds rate to 4-3/4 to 5 percent."
+2023-05-03,statement,1,0.06528037041425705,The extent of these effects remains uncertain.
+2023-05-03,statement,2,0.06508560478687286,The Committee is strongly committed to returning inflation to its 2 percent objective.
+2023-05-03,statement,3,0.06507709622383118,"Job gains have been robust in recent months, and the unemployment rate has remained low."
+2023-06-14,statement,1,0.06511282175779343,The extent of these effects remains uncertain.
+2023-06-14,statement,2,0.06494135409593582,The Committee is strongly committed to returning inflation to its 2 percent objective.
+2023-06-14,statement,3,0.06490793824195862,"Job gains have been robust in recent months, and the unemployment rate has remained low."
+2023-07-26,statement,1,0.06493929773569107,The extent of these effects remains uncertain.
+2023-07-26,statement,2,0.0647699236869812,The Committee is strongly committed to returning inflation to its 2 percent objective.
+2023-07-26,statement,3,0.06475072354078293,"Job gains have been robust in recent months, and the unemployment rate has remained low."
+2023-09-20,statement,1,0.06508263945579529,The extent of these effects remains uncertain.
+2023-09-20,statement,2,0.06491480022668839,The Committee is strongly committed to returning inflation to its 2 percent objective.
+2023-09-20,statement,3,0.06433547288179398,The Committee remains highly attentive to inflation risks.
+2023-11-01,statement,1,0.06520598381757736,The extent of these effects remains uncertain.
+2023-11-01,statement,2,0.06503117829561234,The Committee is strongly committed to returning inflation to its 2 percent objective.
+2023-11-01,statement,3,0.06443431228399277,The Committee remains highly attentive to inflation risks.
+2023-12-13,statement,1,0.06516321003437042,The extent of these effects remains uncertain.
+2023-12-13,statement,2,0.0649968758225441,The Committee is strongly committed to returning inflation to its 2 percent objective.
+2023-12-13,statement,3,0.06441348791122437,The Committee remains highly attentive to inflation risks.
+2024-01-31,statement,1,0.07372263073921204,"The economic outlook is uncertain, and the Committee remains highly attentive to inflation risks."
+2024-01-31,statement,2,0.07349392026662827,The Committee is strongly committed to returning inflation to its 2 percent objective.
+2024-01-31,statement,3,0.073118656873703,"In support of its goals, the Committee decided to maintain the target range for the federal funds rate at 5-1/4 to 5-1/2 percent."
+2024-03-20,statement,1,0.07366097718477249,"The economic outlook is uncertain, and the Committee remains highly attentive to inflation risks."
+2024-03-20,statement,2,0.07342413812875748,The Committee is strongly committed to returning inflation to its 2 percent objective.
+2024-03-20,statement,3,0.07339752465486526,"Job gains have remained strong, and the unemployment rate has remained low."
+2024-05-01,statement,1,0.06170859560370445,"In recent months, there has been a lack of further progress toward the Committee's 2 percent inflation objective."
+2024-05-01,statement,2,0.06137554720044136,"The economic outlook is uncertain, and the Committee remains highly attentive to inflation risks."
+2024-05-01,statement,3,0.06119005009531975,The Committee is strongly committed to returning inflation to its 2 percent objective.
+2024-06-12,statement,1,0.06980111449956894,"In recent months, there has been modest further progress toward the Committee's 2 percent inflation objective."
+2024-06-12,statement,2,0.06873426586389542,"The economic outlook is uncertain, and the Committee remains highly attentive to inflation risks."
+2024-06-12,statement,3,0.0685088187456131,The Committee is strongly committed to returning inflation to its 2 percent objective.
+2024-07-31,statement,1,0.06954102963209152,"In recent months, there has been some further progress toward the Committee's 2 percent inflation objective."
+2024-07-31,statement,2,0.06863135099411011,The Committee is strongly committed to returning inflation to its 2 percent objective.
+2024-07-31,statement,3,0.06845428794622421,"The economic outlook is uncertain, and the Committee is attentive to the risks to both sides of its dual mandate."
+2024-09-18,statement,1,0.08041473478078842,Inflation has made further progress toward the Committee's 2 percent objective but remains somewhat elevated.
+2024-09-18,statement,2,0.07965192943811417,"The Committee has gained greater confidence that inflation is moving sustainably toward 2 percent, and judges that the risks to achieving its employment and inflation goals are roughly in balance."
+2024-09-18,statement,3,0.07948413491249084,"In light of the progress on inflation and the balance of risks, the Committee decided to lower the target range for the federal funds rate by 1/2 percentage point to 4-3/4 to 5 percent."
+2024-11-07,statement,1,0.08050165325403214,The Committee judges that the risks to achieving its employment and inflation goals are roughly in balance.
+2024-11-07,statement,2,0.07990812510251999,"In support of its goals, the Committee decided to lower the target range for the federal funds rate by 1/4 percentage point to 4-1/2 to 4-3/4 percent."
+2024-11-07,statement,3,0.07957308739423752,Inflation has made progress toward the Committee's 2 percent objective but remains somewhat elevated.
+2024-12-18,statement,1,0.08051357418298721,The Committee judges that the risks to achieving its employment and inflation goals are roughly in balance.
+2024-12-18,statement,2,0.07992076873779297,"In support of its goals, the Committee decided to lower the target range for the federal funds rate by 1/4 percentage point to 4-1/4 to 4-1/2 percent."
+2024-12-18,statement,3,0.07958581298589706,Inflation has made progress toward the Committee's 2 percent objective but remains somewhat elevated.
+2025-01-29,statement,1,0.08051829040050507,The Committee judges that the risks to achieving its employment and inflation goals are roughly in balance.
+2025-01-29,statement,2,0.07936370372772217,"The economic outlook is uncertain, and the Committee is attentive to the risks to both sides of its dual mandate."
+2025-01-29,statement,3,0.07921476662158966,Inflation remains somewhat elevated.
+2025-03-19,statement,1,0.07219570875167847,Uncertainty around the economic outlook has increased.
+2025-03-19,statement,2,0.06947792321443558,Inflation remains somewhat elevated.
+2025-03-19,statement,3,0.06945114582777023,"In support of its goals, the Committee decided to maintain the target range for the federal funds rate at 4-1/4 to 4-1/2 percent."
+2025-05-07,statement,1,0.08471653610467911,Uncertainty about the economic outlook has increased further.
+2025-05-07,statement,2,0.07922763377428055,The Committee is attentive to the risks to both sides of its dual mandate and judges that the risks of higher unemployment and higher inflation have risen.
+2025-05-07,statement,3,0.07901009172201157,Inflation remains somewhat elevated.
+2025-06-18,statement,1,0.08158936351537704,Uncertainty about the economic outlook has diminished but remains elevated.
+2025-06-18,statement,2,0.07933977991342545,Inflation remains somewhat elevated.
+2025-06-18,statement,3,0.07932477444410324,"In support of its goals, the Committee decided to maintain the target range for the federal funds rate at 4-1/4 to 4-1/2 percent."
+2025-07-30,statement,1,0.0806206539273262,Uncertainty about the economic outlook remains elevated.
+2025-07-30,statement,2,0.07930291444063187,Inflation remains somewhat elevated.
+2025-07-30,statement,3,0.07928946614265442,"In support of its goals, the Committee decided to maintain the target range for the federal funds rate at 4-1/4 to 4-1/2 percent."
+2025-09-17,statement,1,0.08069471269845963,Uncertainty about the economic outlook remains elevated.
+2025-09-17,statement,2,0.08009576797485352,Recent indicators suggest that growth of economic activity moderated in the first half of the year.
+2025-09-17,statement,3,0.07940448075532913,"In support of its goals and in light of the shift in the balance of risks, the Committee decided to lower the target range for the federal funds rate by 1/4 percentage point to 4 to 4-1/4 percent."
+2025-10-29,statement,1,0.08028551936149597,Uncertainty about the economic outlook remains elevated.
+2025-10-29,statement,2,0.07905886322259903,"In support of its goals and in light of the shift in the balance of risks, the Committee decided to lower the target range for the federal funds rate by 1/4 percentage point to 3-3/4 to 4 percent."
+2025-10-29,statement,3,0.07854755967855453,The Committee would be prepared to adjust the stance of monetary policy as appropriate if risks emerge that could impede the attainment of the Committee's goals.
+2025-12-10,statement,1,0.07459330558776855,Uncertainty about the economic outlook remains elevated.
+2025-12-10,statement,2,0.07346012443304062,"In support of its goals and in light of the shift in the balance of risks, the Committee decided to lower the target range for the federal funds rate by 1/4 percentage point to 3-1/2 to 3-3/4 percent."
+2025-12-10,statement,3,0.07302441447973251,The Committee would be prepared to adjust the stance of monetary policy as appropriate if risks emerge that could impede the attainment of the Committee's goals.
+2026-01-28,statement,1,0.08601849526166916,Uncertainty about the economic outlook remains elevated.
+2026-01-28,statement,2,0.0855121985077858,"Job gains have remained low, and the unemployment rate has shown some signs of stabilization."
+2026-01-28,statement,3,0.08463380485773087,Inflation remains somewhat elevated.
+2026-03-18,statement,1,0.07964720577001572,Uncertainty about the economic outlook remains elevated.
+2026-03-18,statement,2,0.0783969834446907,Inflation remains somewhat elevated.
+2026-03-18,statement,3,0.07836569845676422,"In support of its goals, the Committee decided to maintain the target range for the federal funds rate at 3-1/2 to 3-3/4 percent."
+2026-04-29,statement,1,0.08498916029930115,"In support of its goals, the Committee decided to maintain the target range for the federal funds rate at 3-1/2 to 3-3/4 percent."
+2026-04-29,statement,2,0.08451320976018906,The Committee would be prepared to adjust the stance of monetary policy as appropriate if risks emerge that could impede the attainment of the Committee's goals.
+2026-04-29,statement,3,0.08446213603019714,The Committee is attentive to the risks to both sides of its dual mandate.
+2026-06-17,statement,1,0.1467253416776657,The Committee reaffirmed its policy of maintaining ample reserves in the banking system.
+2026-06-17,statement,2,0.14406274259090424,"The Federal Open Market Committee approved the following statement for release by a 12 - 0 vote: The Committee decided to maintain the target range for the federal funds rate at 3-1/2 to 3-3/4 percent, in support of the Federal Reserve's dual mandate."
+2026-06-17,statement,3,0.143593892455101,"Job gains have kept pace with the workforce, and the unemployment rate has changed little."
+2026-07-29,statement,1,0.10752609372138977,The Committee is continuing its policy of maintaining ample reserves in the banking system.
+2026-07-29,statement,2,0.1047738716006279,"Job gains have kept pace with the workforce, and the unemployment rate has changed little."
+2026-07-29,statement,3,0.10469191521406174,"The Federal Open Market Committee approved the following statement for release by a 9 - 3 vote: The Committee decided to maintain the target range for the federal funds rate at 3-1/2 to 3-3/4 percent, in support of the Federal Reserve's dual mandate."
+2026-09-16,statement,1,0.11446096748113632,The Committee is continuing its policy of maintaining ample reserves in the banking system.
+2026-09-16,statement,2,0.11300286650657654,Inflation remains elevated.
+2026-09-16,statement,3,0.11195293813943863,"The Federal Open Market Committee approved the following statement for release by a 12 - 0 vote: The Committee decided to raise the target range for the federal funds rate by 1/4 percentage point to 3-3/4 to 4 percent, in support of the Federal Reserve's dual mandate."
+2026-10-28,statement,1,0.08808141201734543,The Committee is continuing its policy of maintaining ample reserves in the banking system.
+2026-10-28,statement,2,0.0871102511882782,Inflation remains elevated.
+2026-10-28,statement,3,0.08651658147573471,Economic activity is expanding at a strong pace.

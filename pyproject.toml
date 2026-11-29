@@ -4,14 +4,15 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "commodity-range-forecast"
-version = "0.1.0"
-description = "Quantile forecasts of tomorrow's high and low for commodity futures"
+version = "0.2.0"
+description = "Quantile forecasts of tomorrow's high and low for commodity futures, with news and Fed text models"
 requires-python = ">=3.11"
 dependencies = [
     "numpy>=2.0",
     "pandas>=2.2",
     "statsmodels>=0.14",
     "torch>=2.4",
+    "scikit-learn>=1.4",
     "matplotlib>=3.8",
 ]
 

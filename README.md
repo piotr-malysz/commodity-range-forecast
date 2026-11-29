@@ -1,14 +1,29 @@
 # Commodity range forecast
 
-Quantile forecasts of tomorrow's high and low for commodity futures. Given today's close, the model returns the
-distribution of tomorrow's high and low, for example "the high will be below 83.54 with 90% probability and above
-81.69 with 90% probability", instead of a single number.
+Quantile forecasts of tomorrow's high and low for commodity futures, and PyTorch models that read the news. Given
+today's close, the price model returns the distribution of tomorrow's high and low, for example "the high will be
+below 83.54 with 90% probability and above 81.69 with 90% probability", instead of a single number. The news models
+read Reuters commodity headlines, MarketWatch gold headlines and FOMC statements and minutes, and adjust that
+forecast and the probability that the price rises.
 
 The project started as an idea for a language model that, given a commodity and a price, would name the probable
-high. A language model is the wrong tool for this. It reads numbers as text fragments, needs far more data than
-exists, and returns a single guess without its uncertainty. The task is conditional distribution forecasting, so this
-repository compares small, purpose-built models: from a volatility-scaled benchmark and a linear quantile regression
-up to neural networks in PyTorch.
+high. A language model is the wrong tool for the numbers: it reads them as text fragments, needs far more data than
+exists, and returns a single guess without its uncertainty. The task is conditional distribution forecasting, so the
+price layer compares small, purpose-built models, from a volatility-scaled benchmark and a linear quantile
+regression up to neural networks. Text is where a language model belongs, so the news layer uses it on top of the
+price forecast and tests honestly whether it adds anything.
+
+| layer | input | output |
+|---|---|---|
+| price model | daily OHLC, scheduled-event calendar | 5-95% quantiles of tomorrow's high and low |
+| news model | headlines or Fed text known at the close (or before the next open) | shifted and rescaled quantiles, probability of a higher close |
+
+**Headline results.** The price model beats a volatility-scaled benchmark by 2% and the naive "high = close" by 40%
+in median error. Headlines known at the close do not improve tomorrow's forecast: markets have already priced them.
+Headlines published overnight, before the next session opens, do: a simple tone model trained on them predicts the
+direction of the next close 54.6% of the time (AUC 0.56, Diebold-Mariano t = 4.4 against the same network without
+text) and improves the range forecast in every market but gasoline. FOMC text adds nothing to the range and at most a
+weak five-day directional signal.
 
 ## Problem
 
@@ -79,6 +94,15 @@ Bars with inconsistent prices (high below open or close, low above them; 130 row
 zero-range bars (214 rows, mostly stale Brent and gasoline prints) are removed. Days whose next open gaps by more than
 10 volatility units, typically a contract roll in an unadjusted series, are excluded from training and scoring.
 
+Text sources:
+
+| text | source | sample | timing |
+|---|---|---|---|
+| Reuters headlines about oil, natural gas and gold | [mike0sv/Reuters-full-data-set](https://github.com/mike0sv/Reuters-full-data-set), 8.5 million Reuters titles with timestamps, pinned commit | 142,606 commodity headlines, January 2007 to August 2016 | minute timestamps |
+| MarketWatch gold headlines | dated MarketWatch gold headlines, period and format as in the gold headline set of Sinha and Khandait (2021), mirrored in [sm-aparna/Gold-Price-Prediction-using-Natural-Language-Processing](https://github.com/sm-aparna/Gold-Price-Prediction-using-Natural-Language-Processing) | 6,274 headlines, 2000 to January 2019 | date only |
+| FOMC statements and minutes | [vtasca/fed-statement-scraping](https://github.com/vtasca/fed-statement-scraping), from federalreserve.gov | 227 statements and 245 minutes, 2000 to October 2026 | release date |
+| word vectors | GloVe 100d, Wikipedia and Gigaword (Pennington et al. 2014, PDDL), [gensim-data release](https://github.com/RaRe-Technologies/gensim-data) | 400,000 words | |
+
 Your own data can be added with `--csv` (columns `date, open, high, low, close`, optionally `market`).
 
 ## Results
@@ -136,6 +160,110 @@ Pinball loss for tomorrow's high on the days with a scheduled event:
 
 The full tables, including results by market, are in `results/`.
 
+## News model
+
+### Text
+
+Reuters titles are filtered with keyword lists into three topics: oil (crude, Brent, WTI, OPEC, gasoline, diesel,
+refineries), natural gas (natural gas, LNG, storage) and gold (gold, bullion, precious metals). Press releases,
+mining-company announcements, sports results ("wins gold") and other false matches (crude steel, palm oil) are
+removed, and exact repeats within a day are dropped. The pickled daily files of the archive are read with an
+unpickler that refuses every Python object except lists, dicts and strings.
+
+Each trading day gets one document per topic. Two windows are compared:
+
+| window | headlines used for the forecast made for day `t+1` | known at |
+|---|---|---|
+| `close` | after the settlement of day `t-1` up to the settlement of day `t` (14:30 New York for energy, 13:30 for gold) | the close of day `t`, together with the prices |
+| `preopen` | after the settlement of day `t` up to 08:00 New York on day `t+1` | before the next pit session; overnight electronic trading has already started |
+
+The `close` window answers the question of the project: does the news add anything to a forecast made at the close?
+The `preopen` window is a check that the model can read news at all, since overnight headlines describe moves the
+daily bars at the close do not contain yet. MarketWatch headlines have only a date, so they are used from the next
+trading day on. FOMC documents are matched to the first trading day on or after their release.
+
+Oil headlines are shared by WTI, Brent, heating oil and gasoline, gas headlines go to natural gas and gold headlines
+to gold. This gives 9,829 market-days with news in the Reuters test years 2010-2016, 1,265 MarketWatch gold days in
+2010-2019 and 1,448 FOMC market-days in 2010-2026.
+
+### Model
+
+The news model does not forecast the range from scratch. It adjusts the HAR quantile regression + events forecast
+for that day:
+
+```
+q_tau = median + shift + exp(log_scale) * (q_tau_base - median)
+```
+
+separately for the high and the low, plus a logit for the sign of the next close-to-close return. `shift`,
+`log_scale` and the logit come from a small PyTorch network (32 hidden units, dropout, AdamW with weight decay 0.1)
+that sees the market, five price features (today's range, regime, return, high and low) and a text representation.
+The output layer starts at zero, so an untrained model returns the base forecast exactly and keeps the quantiles
+ordered. Each model is an average of three seeds and stops early on the last 20% of its training window. The loss is
+the pinball loss plus 0.2 times the cross-entropy of the direction.
+
+| model | text representation |
+|---|---|
+| `base` | none: HAR quantile regression + events; direction = share of up moves in the training window |
+| `adjust_no_text` | none: the network with market and price features only, the control for what the network adds without text |
+| `text_novelty` | how much the document changed against the previous one of the same kind (1 - bigram Jaccard), its length |
+| `text_tone` | net tone of the headlines (share of rises minus falls from a list of price-movement words), the share of headlines with each, length |
+| `text_tfidf` | TF-IDF of words and bigrams fitted on the training documents, reduced to 16 dimensions with SVD |
+| `text_attention` | headline or sentence vectors (mean GloVe) pooled by a learned attention over up to 128 headlines or 400 sentences |
+
+The walk-forward is the same as for the price model: refit every two years from 2010, the base model on all days
+before the test block, the news models on all earlier days with text. Direction tests are Diebold-Mariano statistics
+on the daily sum of log-loss differences across markets (Newey-West with `horizon + 1` lags).
+
+### Results
+
+Reuters headlines, 2010-2016, 9,829 market-days (pinball loss in % of price; t is the Diebold-Mariano statistic of
+the pinball loss against `base`; direction t is against `adjust_no_text`):
+
+| window | model | pinball, high | pinball, low | skill vs base | t | direction accuracy | AUC | direction t vs no text |
+|---|---|---|---|---|---|---|---|---|
+| close | base | 0.2804 | 0.2961 | | | 49.5% | 0.518 | |
+| close | adjust_no_text | 0.2797 | 0.2955 | 0.21% | 2.4 | 50.5% | 0.505 | |
+| close | text_tone | 0.2797 | 0.2957 | 0.18% | 1.9 | 50.7% | 0.503 | -0.2 |
+| close | text_tfidf | 0.2801 | 0.2957 | 0.12% | 2.0 | 49.5% | 0.496 | -0.1 |
+| close | text_attention | 0.2798 | 0.2955 | 0.21% | 2.6 | 50.7% | 0.505 | 0.1 |
+| preopen | base | 0.2795 | 0.2960 | | | 49.4% | 0.522 | |
+| preopen | adjust_no_text | 0.2788 | 0.2953 | 0.24% | 2.7 | 50.4% | 0.509 | |
+| preopen | **text_tone** | **0.2787** | **0.2936** | **0.55%** | 1.7 | **54.6%** | **0.564** | **4.4** |
+| preopen | text_tfidf | 0.2795 | 0.2957 | 0.06% | 0.4 | 52.3% | 0.535 | 2.6 |
+| preopen | text_attention | 0.2806 | 0.2960 | -0.19% | -1.0 | 50.8% | 0.502 | -2.3 |
+
+Other text:
+
+| text | model | skill vs base | t | direction log loss | direction t vs no text |
+|---|---|---|---|---|---|
+| MarketWatch gold, 2010-2019 | adjust_no_text | -0.03% | -0.2 | 0.6923 | |
+| | text_attention | -0.18% | -0.9 | 0.6918 | 0.3 |
+| FOMC, next session | adjust_no_text | -2.5% | -1.5 | 0.6938 | |
+| | best text model (TF-IDF) | -0.2% | -1.4 | 0.6936 | 0.1 |
+| FOMC, five sessions | text_attention | | | 0.6920 | 2.2 |
+
+- **News known at the close is already in the price.** With 142,000 Reuters headlines no text representation
+  improves tomorrow's range or direction beyond the same network without text (direction t between -0.2 and 0.2).
+  The small gain of all adjusters over the base (0.2%) comes from the network and the price features, not from the
+  text. The same holds for MarketWatch gold headlines and for FOMC statements and minutes, where the small sample
+  (about 2,000 event rows) even makes the network worse than the linear base.
+- **Overnight news is not.** Headlines published between the settlement and 08:00 the next morning predict the
+  direction of the next close: the tone model is right 54.6% of the time, with t = 4.4 against the control and
+  positive in all six markets (t from 1.7 for gasoline to 3.9 for Brent). It also improves the low forecast by 0.8%
+  and the high by 0.3% relative to the base, with the largest gains for Brent, gold and natural gas (about 1%). This
+  is the check that the pipeline works: when the text carries information that the prices do not, the model finds
+  it.
+- **Simple beats deep on this data.** The tone of the headlines, five numbers per day, is the best text model. The
+  attention network over GloVe headline vectors overfits (direction t = -2.3 in the overnight window): with one
+  document per day and market, about 4,000 to 13,000 training rows, there is not enough data to learn which
+  headlines matter.
+- **FOMC text gives at most a weak five-day signal.** Over the five sessions after a release the attention model has
+  a lower direction log loss than the control (t = 2.2), but its accuracy is 50% and it is one of many comparisons,
+  so it is a lead, not a usable signal. Over five sessions after Reuters headlines no text model beats the base.
+
+Results by market and by text type, the five-day runs and all direction tests are in `results/text_*`.
+
 ## Usage
 
 ```bash
@@ -145,6 +273,13 @@ rangecast predict CL NG GC                        # quantiles of tomorrow's high
 rangecast predict --model torch_gru CL
 rangecast --csv my_wheat.csv --csv-market ZW predict ZW
 rangecast evaluate                                # walk-forward 2010-2026, about 10 minutes on 2 CPU cores
+git clone https://github.com/mike0sv/Reuters-full-data-set reuters   # 2.3 GB, then: git -C reuters checkout f364f74
+rangecast news-build --reuters-dir reuters        # filters 142,606 commodity headlines into data/, about 3 minutes
+rangecast text-evaluate --text reuters            # news known at the close, about 10 minutes
+rangecast text-evaluate --text reuters --window preopen
+rangecast text-evaluate --text marketwatch        # downloads the gold headlines
+rangecast text-evaluate --text fomc               # Fed statements and minutes
+rangecast text-evaluate --text fomc --horizon 5   # direction over the next five sessions
 pytest
 ```
 
@@ -153,7 +288,8 @@ session and the events scheduled for it, the close, current volatility and the s
 low in price units. The public energy data end in June 2024,
 so for live use pass a current file with `--csv`.
 
-Tested with Python 3.13, numpy 2.5, pandas 3.0, statsmodels 0.15, torch 2.15 (CPU), matplotlib 3.11.
+Tested with Python 3.13, numpy 2.5, pandas 3.0, statsmodels 0.15, torch 2.15 (CPU), scikit-learn 1.9, matplotlib 3.11. The news models download about 130 MB (GloVe vectors, FOMC and MarketWatch texts) on their first run; the Reuters
+archive is cloned once with git, which verifies it against the pinned commit.
 
 ## Limitations
 
@@ -169,6 +305,19 @@ Tested with Python 3.13, numpy 2.5, pandas 3.0, statsmodels 0.15, torch 2.15 (CP
   included.
 - The forecast is for the next session after the close. A forecast made intraday, after part of the range is already
   known, is a different problem.
+- The Reuters archive ends in August 2016 and covers only titles, not article bodies. Open archives of later
+  commodity news with timestamps were not found; for live use the same code needs a current headline feed.
+- Headline topics come from keyword lists, so some irrelevant titles remain and some relevant ones (a refinery fire
+  described without the word "oil") are missed.
+- The overnight window uses news after the settlement, while the base forecast uses only daily bars. A forecast made
+  at 08:00 would also know the overnight price move, which the bars here do not contain, so the overnight result shows
+  that the model reads the news, not that it would beat a forecaster with intraday prices.
+- MarketWatch headlines have no time stamp and are delayed to the next day, which removes most of their value.
+- The text samples are small for deep models: one document per day and market, and 472 Fed documents. Fine-tuning a
+  large language model on them would overfit more than the small adjuster, so text is represented by frozen GloVe
+  vectors, TF-IDF and word counts.
+- OPEC statements and EIA commentary would be close to oil prices, but no archive of them with timestamps is openly
+  available in a form that can be downloaded and verified.
 - Nothing here is a trading strategy, and no costs or slippage are evaluated.
 
 ## References
@@ -188,5 +337,20 @@ Tested with Python 3.13, numpy 2.5, pandas 3.0, statsmodels 0.15, torch 2.15 (CP
   Review 111(4).
 - Andersen T., Bollerslev T., Diebold F., Vega C. (2003), Micro effects of macro announcements: real-time price
   discovery in foreign exchange, American Economic Review 93(1).
+- Sinha A., Khandait T. (2021), Impact of news on the commodity market: dataset and results, Advances in Information
+  and Communication (FICC 2021), arXiv:2009.04202.
+- Tetlock P. (2007), Giving content to investor sentiment: the role of media in the stock market, Journal of Finance
+  62(3).
+- Brandt M., Gao L. (2019), Macro fundamentals or geopolitical events? A textual analysis of news events for crude
+  oil, Journal of Empirical Finance 51.
+- Calomiris C., Çakır Melek N., Mamaysky H. (2021), Predicting the oil market, Federal Reserve Bank of Kansas City
+  Research Working Paper 20-20.
+- Lucca D., Trebbi F. (2009), Measuring central bank communication: an automated approach with application to FOMC
+  statements, NBER Working Paper 15367.
+- Hansen S., McMahon M. (2016), Shocking language: understanding the macroeconomic effects of central bank
+  communication, Journal of International Economics 99.
+- Gentzkow M., Kelly B., Taddy M. (2019), Text as data, Journal of Economic Literature 57(3).
+- Pennington J., Socher R., Manning C. (2014), GloVe: global vectors for word representation, EMNLP.
+- Bahdanau D., Cho K., Bengio Y. (2015), Neural machine translation by jointly learning to align and translate, ICLR.
 - Bjursell J., Gentle J., Wang G. (2015), Inventory announcements, jump dynamics, volatility and trading volume in
   U.S. energy futures markets, Energy Economics 48.
