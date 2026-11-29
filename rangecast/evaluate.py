@@ -35,17 +35,17 @@ def _fit_predict(name: str, train: pd.DataFrame, test: pd.DataFrame, feat: pd.Da
 
 
 def walk_forward(feat: pd.DataFrame, first_test_year: int = 2010, step: int = 2, models=MODELS, min_train_years: int = 5, log=print) -> pd.DataFrame:
-    ok = usable(feat)
-    data = feat[ok]
+    data = feat[usable(feat)]
+    scored = feat[usable(feat, drop_gaps=False)]
     last = int(data["next_date"].dt.year.max())
     frames = []
     for year in range(first_test_year, last + 1, step):
         start, end = pd.Timestamp(f"{year}-01-01"), pd.Timestamp(f"{year + step}-01-01")
         train = data[data["next_date"] < start]
-        test = data[(data["next_date"] >= start) & (data["next_date"] < end)]
+        test = scored[(scored["next_date"] >= start) & (scored["next_date"] < end)]
         if test.empty or train["next_date"].dt.year.nunique() < min_train_years:
             continue
-        block = test[["market", "date", "next_date", "close", "sigma", "next_high", "next_low", *TARGETS, *EVENTS]].copy()
+        block = test[["market", "date", "next_date", "close", "sigma", "next_high", "next_low", "roll_or_error", *TARGETS, *EVENTS]].copy()
         for name in models:
             t0 = time.time()
             pred = _fit_predict(name, train, test, feat)
@@ -71,7 +71,11 @@ def newey_west_t(d: np.ndarray, lags: int = 5) -> float:
     return float(d.mean() / np.sqrt(s / n))
 
 
-def scores(pred: pd.DataFrame, models=MODELS, reference: str = "har_quantile", by: str | None = None) -> pd.DataFrame:
+def scores(pred: pd.DataFrame, models=MODELS, reference: str = "har_quantile", by: str | None = None, include_gaps: bool = False) -> pd.DataFrame:
+    """Scores on the forecast days. Days flagged `roll_or_error` (next open gaps by more than 10 volatility units,
+    mostly contract rolls in unadjusted series) are left out unless include_gaps=True."""
+    if "roll_or_error" in pred and not include_gaps:
+        pred = pred[~pred["roll_or_error"].astype(bool)]
     if by == "event":
         groups = [(e, pred[pred[e] > 0]) for e in EVENTS] + [("no_event", pred[(pred[list(EVENTS)] == 0).all(axis=1)])]
         groups = [(n, g) for n, g in groups if len(g)]

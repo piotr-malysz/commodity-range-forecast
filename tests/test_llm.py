@@ -53,3 +53,17 @@ def test_doc_features_weight_by_commodity_and_direction():
 
 def test_keys_are_stable():
     assert llm.key("Oil rises") == llm.key("Oil rises") and len(llm.key("x")) == 12
+
+
+def test_labeled_headlines_keep_first_publication_time():
+    lab = llm.teacher_labels().head(3)
+    # headlines whose keys match two stored teacher labels
+    heads = pd.DataFrame({"title": ["a", "a", "b"], "time_utc": pd.to_datetime(["2012-05-01", "2010-01-04", "2011-03-01"])})
+    original = llm.key
+    try:
+        llm.key = lambda t: {"a": lab["key"].iloc[0], "b": lab["key"].iloc[1]}[t]
+        out = llm.labeled_headlines(heads)
+    finally:
+        llm.key = original
+    first = out.set_index("title")["time_utc"]
+    assert first["a"] == pd.Timestamp("2010-01-04") and first["b"] == pd.Timestamp("2011-03-01")

@@ -43,7 +43,10 @@ def teacher_labels() -> pd.DataFrame:
 
 
 def labeled_headlines(headlines: pd.DataFrame) -> pd.DataFrame:
-    titles = pd.DataFrame({"title": headlines["title"].drop_duplicates()})
+    if "time_utc" in headlines:
+        titles = headlines.groupby("title", sort=False)["time_utc"].min().reset_index()
+    else:
+        titles = pd.DataFrame({"title": headlines["title"].drop_duplicates()})
     titles["key"] = titles["title"].map(key)
     return teacher_labels().merge(titles.drop_duplicates("key"), on="key", how="inner")
 

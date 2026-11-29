@@ -71,7 +71,7 @@ def markdown(df: pd.DataFrame, digits: int = 4) -> str:
 
 def write_summary(out: Path) -> Path:
     parts = ["# Results\n"]
-    for name, title in (("data_quality.csv", "Data quality"), ("scores.csv", "Pooled scores"), ("scores_by_market.csv", "Scores by market"), ("scores_by_event.csv", "Scores on event days"), ("price_errors.csv", "Price errors of the median forecast")):
+    for name, title in (("data_quality.csv", "Data quality"), ("scores.csv", "Pooled scores"), ("scores_including_gap_days.csv", "Pooled scores including days with a gap above 10 volatility units"), ("scores_by_market.csv", "Scores by market"), ("scores_by_event.csv", "Scores on event days"), ("price_errors.csv", "Price errors of the median forecast")):
         p = out / name
         if p.exists():
             parts += [f"## {title}\n", markdown(pd.read_csv(p)) + "\n"]

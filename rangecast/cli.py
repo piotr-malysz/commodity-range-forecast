@@ -34,12 +34,14 @@ def cmd_evaluate(args) -> None:
     pred = evaluate.walk_forward(feat, args.first_test_year, args.step, tuple(args.models), log=_log)
     pred.to_csv(out / "predictions.csv.gz", index=False)
     evaluate.scores(pred, tuple(args.models)).to_csv(out / "scores.csv", index=False)
+    evaluate.scores(pred, tuple(args.models), include_gaps=True).to_csv(out / "scores_including_gap_days.csv", index=False)
     evaluate.scores(pred, tuple(args.models), by="market").to_csv(out / "scores_by_market.csv", index=False)
     evaluate.scores(pred, tuple(args.models), by="event").to_csv(out / "scores_by_event.csv", index=False)
-    errors = evaluate.price_errors(pred, tuple(args.models))
-    errors = pd.concat([pd.DataFrame([evaluate.naive_price_errors(pred)]), errors], ignore_index=True)
+    clean = pred[~pred["roll_or_error"].astype(bool)]
+    errors = evaluate.price_errors(clean, tuple(args.models))
+    errors = pd.concat([pd.DataFrame([evaluate.naive_price_errors(clean)]), errors], ignore_index=True)
     errors.to_csv(out / "price_errors.csv", index=False)
-    report.plot_calibration(pred, tuple(args.models), out / "calibration.png")
+    report.plot_calibration(clean, tuple(args.models), out / "calibration.png")
     report.plot_example(pred, "CL", "har_quantile" if "har_quantile" in args.models else args.models[-1], out / "example_cl.png", "2024-01-01", "2024-06-30")
     report.write_summary(out)
     _log(f"wrote {out}")
@@ -61,10 +63,17 @@ def _documents(args, feat):
     return news.daily_documents(feat, news.load_marketwatch_gold(folder), "marketwatch", args.window), 64
 
 
-def _student(args, report: bool = False):
+def _student(args, report: bool = False, before: pd.Timestamp | None = None, size_of: pd.Timestamp | None = None):
     folder = Path(args.data)
     heads = news.load_reuters(folder)
     labeled = llm.labeled_headlines(heads)
+    if before is not None:
+        labeled = labeled[labeled["time_utc"] < before].reset_index(drop=True)
+    if size_of is not None:
+        # same number of labels as before `size_of`, drawn from all years: separates the effect of having fewer
+        # labels from the effect of labels written about the test years
+        n = int((labeled["time_utc"] < size_of).sum())
+        labeled = labeled.sample(n, random_state=0).reset_index(drop=True)
     titles = heads["title"].drop_duplicates()
     vocab = set()
     for t in titles:
@@ -113,14 +122,30 @@ def cmd_text_evaluate(args) -> None:
     if args.text != "fomc":
         student = _student(args)
         enc.llm = llm.doc_features(docs, student)
+        if args.tagger_walk_forward or args.tagger_size_control:
+            # one tagger per test block, trained only on teacher labels of headlines published before the block,
+            # so neither the labels nor the tagger have seen the test years
+            enc.llm_blocks = {}
+            last = int(docs["release"].dt.year.max())
+            for year in range(args.first_test_year, last + 1, args.step):
+                start = pd.Timestamp(f"{year}-01-01")
+                if args.tagger_walk_forward:
+                    _log(f"tagger for {year}-{year + args.step - 1}: teacher labels before {start.date()}")
+                    enc.llm_blocks[year] = llm.doc_features(docs, _student(args, before=start))
+                else:
+                    _log(f"tagger for {year}-{year + args.step - 1}: as many labels as before {start.date()}, from all years")
+                    enc.llm_blocks[year] = llm.doc_features(docs, _student(args, size_of=start))
         if args.placebo:
             rng = np.random.default_rng(0)
             for kind in docs["kind"].unique():
                 idx = np.flatnonzero(docs["kind"].to_numpy() == kind)
-                enc.llm[idx] = enc.llm[rng.permutation(idx)]
-    pred = textevaluate.walk_forward(feat, docs, enc, args.first_test_year, args.step, horizon=args.horizon, log=_log)
+                perm = rng.permutation(idx)
+                enc.llm[idx] = enc.llm[perm]
+                for block in getattr(enc, "llm_blocks", {}).values():
+                    block[idx] = block[perm]
+    pred = textevaluate.walk_forward(feat, docs, enc, args.first_test_year, args.step, horizon=args.horizon, control_open=args.control_open, log=_log)
     tag = args.text if args.text == "fomc" else f"{args.text}_{args.window}"
-    tag = f"{tag}_h{args.horizon}" + ("_placebo" if args.placebo else "")
+    tag = f"{tag}_h{args.horizon}" + ("_placebo" if args.placebo else "") + ("_open" if args.control_open else "") + ("_wftagger" if args.tagger_walk_forward else "") + ("_sizetagger" if args.tagger_size_control else "")
     pred.to_csv(out / f"text_predictions_{tag}.csv.gz", index=False)
     textevaluate.scores(pred).to_csv(out / f"text_scores_{tag}.csv", index=False)
     textevaluate.scores(pred, by="kind").to_csv(out / f"text_scores_by_kind_{tag}.csv", index=False)
@@ -172,6 +197,9 @@ def main(argv=None) -> None:
     p.add_argument("--first-test-year", type=int, default=2010)
     p.add_argument("--step", type=int, default=2)
     p.add_argument("--horizon", type=int, default=1)
+    p.add_argument("--control-open", action="store_true", help="add the gap to the next open to the price features of every adjuster")
+    p.add_argument("--tagger-walk-forward", action="store_true", help="retrain the headline tagger for each test block on earlier teacher labels only")
+    p.add_argument("--tagger-size-control", action="store_true", help="as --tagger-walk-forward, but with the same number of labels drawn from all years")
     p.set_defaults(func=cmd_text_evaluate)
     p = sub.add_parser("predict")
     p.add_argument("market", nargs="*")

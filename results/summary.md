@@ -30,6 +30,25 @@
 | all | down | torch_mlp | 22162 | 0.3390 | 12.5661 | 1.5208 | 0.9123 | 0.7938 | 0.5143 | -0.8003 |
 | all | down | torch_gru | 22162 | 0.3390 | 12.5812 | 1.5378 | 0.9056 | 0.7953 | 0.5106 | -0.6229 |
 
+## Pooled scores including days with a gap above 10 volatility units
+
+| group | target | model | obs | pinball_pct | skill_vs_unscaled_pct | skill_vs_empirical_pct | coverage_90 | coverage_80 | below_median | dm_t_vs_har_quantile |
+|---|---|---|---|---|---|---|---|---|---|---|
+| all | up | unscaled | 22162 | 0.3751 | 0.0000 | -17.2074 | 0.9064 | 0.8122 | 0.5260 | -12.5567 |
+| all | up | empirical | 22162 | 0.3200 | 14.6811 | 0.0000 | 0.9045 | 0.8090 | 0.4994 | -7.4756 |
+| all | up | har_quantile_base | 22162 | 0.3137 | 16.3749 | 1.9853 | 0.9029 | 0.8089 | 0.4964 | -2.1077 |
+| all | up | har_quantile | 22162 | 0.3131 | 16.5185 | 2.1536 | 0.9044 | 0.8082 | 0.4950 | nan |
+| all | up | torch_mlp_base | 22162 | 0.3146 | 16.1267 | 1.6944 | 0.9192 | 0.8128 | 0.4904 | -3.1048 |
+| all | up | torch_mlp | 22162 | 0.3135 | 16.4145 | 2.0317 | 0.9175 | 0.8113 | 0.4921 | -0.9145 |
+| all | up | torch_gru | 22162 | 0.3137 | 16.3667 | 1.9756 | 0.9118 | 0.8100 | 0.4962 | -1.1224 |
+| all | down | unscaled | 22162 | 0.3878 | 0.0000 | -12.6328 | 0.9095 | 0.8157 | 0.5310 | -14.2084 |
+| all | down | empirical | 22162 | 0.3443 | 11.2159 | 0.0000 | 0.9005 | 0.8045 | 0.5107 | -6.1793 |
+| all | down | har_quantile_base | 22162 | 0.3388 | 12.6140 | 1.5747 | 0.8966 | 0.8008 | 0.5060 | -1.1292 |
+| all | down | har_quantile | 22162 | 0.3384 | 12.7172 | 1.6909 | 0.8973 | 0.7985 | 0.5046 | nan |
+| all | down | torch_mlp_base | 22162 | 0.3403 | 12.2363 | 1.1493 | 0.9139 | 0.7974 | 0.5069 | -2.4047 |
+| all | down | torch_mlp | 22162 | 0.3390 | 12.5661 | 1.5208 | 0.9123 | 0.7938 | 0.5143 | -0.8003 |
+| all | down | torch_gru | 22162 | 0.3390 | 12.5812 | 1.5378 | 0.9056 | 0.7953 | 0.5106 | -0.6229 |
+
 ## Scores by market
 
 | group | target | model | obs | pinball_pct | skill_vs_unscaled_pct | skill_vs_empirical_pct | coverage_90 | coverage_80 | below_median | dm_t_vs_har_quantile |

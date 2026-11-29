@@ -16,13 +16,17 @@ __all__ = ["HarQuantile", "MODELS", "SIDE", "event_panel", "walk_forward", "scor
 from .text import event_rows
 from .textmodel import TextAdjuster, attention_weights
 
-MODELS = ("base", "adjust_no_text", "text_novelty", "text_tone", "text_tfidf", "text_attention", "text_llm")
+MODELS = ("base", "adjust_no_text", "text_novelty", "text_tone", "text_tfidf", "text_attention", "text_llm", "text_llm_news", "text_llm_moves")
+# Columns of llm.doc_features: the tags that describe news (facts, policy, forecasts) and the tags that only
+# report a price move. Reports of an overnight move ("oil rises in Asian trade") carry the move itself, not news.
+LLM_MOVE_COLUMNS = (2, 5)
 SIDE = ["har_1", "regime", "ret", "up_today", "down_today"]
 
 
 def event_panel(feat: pd.DataFrame, docs: pd.DataFrame, horizon: int = 1) -> pd.DataFrame:
     feat = feat.copy()
     feat["next_return"] = np.log(feat.groupby("market")["close"].shift(-horizon) / feat["close"])
+    feat["next_gap"] = (np.log(feat["next_open"] / feat["close"]) / feat["sigma"]).clip(-15.0, 15.0)
     ev = event_rows(feat, docs)
     panel = feat.loc[ev["row"]].reset_index().rename(columns={"index": "row"})
     panel["doc_id"] = ev["doc_id"].to_numpy()
@@ -31,9 +35,19 @@ def event_panel(feat: pd.DataFrame, docs: pd.DataFrame, horizon: int = 1) -> pd.
     return panel[ok].reset_index(drop=True)
 
 
-def _doc_vectors(docs: pd.DataFrame, enc, train_ids: np.ndarray, kind: str) -> np.ndarray:
-    if kind == "llm":
-        vec = enc.llm.astype(float)
+def _llm_matrix(enc, kind: str, year: int | None) -> np.ndarray:
+    blocks = getattr(enc, "llm_blocks", None)
+    vec = (blocks[year] if blocks and year in blocks else enc.llm).astype(float)
+    if kind == "llm_news":
+        return np.delete(vec, LLM_MOVE_COLUMNS, axis=1)
+    if kind == "llm_moves":
+        return vec[:, [0, *LLM_MOVE_COLUMNS]]
+    return vec
+
+
+def _doc_vectors(docs: pd.DataFrame, enc, train_ids: np.ndarray, kind: str, year: int | None = None) -> np.ndarray:
+    if kind.startswith("llm"):
+        vec = _llm_matrix(enc, kind, year)
         vec = (vec - vec[train_ids].mean(0)) / (vec[train_ids].std(0) + 1e-9)
         return vec.astype(np.float32)
     if kind == "tone":
@@ -48,10 +62,26 @@ def _doc_vectors(docs: pd.DataFrame, enc, train_ids: np.ndarray, kind: str) -> n
     return np.column_stack([vec, (docs["kind"] == "statement").to_numpy(float)]).astype(np.float32)
 
 
-def walk_forward(feat: pd.DataFrame, docs: pd.DataFrame, enc, first_test_year: int = 2010, step: int = 2, models=MODELS, seeds=(0, 1, 2), horizon: int = 1, log=print) -> pd.DataFrame:
+def walk_forward(
+    feat: pd.DataFrame,
+    docs: pd.DataFrame,
+    enc,
+    first_test_year: int = 2010,
+    step: int = 2,
+    models=MODELS,
+    seeds=(0, 1, 2),
+    horizon: int = 1,
+    control_open: bool = False,
+    log=print,
+) -> pd.DataFrame:
+    """Walk-forward evaluation of the news adjusters.
+
+    control_open adds the gap to the next open, in volatility units, to the price features of every adjuster (the
+    control without text included). For the overnight window it is the price move the headlines can report, known
+    at the next open, so a text gain on top of it is news the market had not yet priced at the open."""
     panel = event_panel(feat, docs, horizon)
     days = feat[usable(feat)]
-    side = list(SIDE)
+    side = list(SIDE) + (["next_gap"] if control_open else [])
     frames = []
     last = int(panel["next_date"].dt.year.max())
     for year in range(first_test_year, last + 1, step):
@@ -72,14 +102,14 @@ def walk_forward(feat: pd.DataFrame, docs: pd.DataFrame, enc, first_test_year: i
         test["base:p_up"] = p_up
         train_docs = np.unique(train["doc_id"].to_numpy())
         for name in models:
-            if name == "base" or (name == "text_llm" and getattr(enc, "llm", None) is None):
+            if name == "base" or (name.startswith("text_llm") and getattr(enc, "llm", None) is None):
                 continue
             if name == "adjust_no_text":
                 model, vec = TextAdjuster(text="none", seeds=seeds), None
             elif name == "text_attention":
                 model, vec = TextAdjuster(text="attention", seeds=seeds), None
             else:
-                vec = _doc_vectors(docs, enc, train_docs, name.split("_")[1])
+                vec = _doc_vectors(docs, enc, train_docs, name.split("_", 1)[1], year)
                 model = TextAdjuster(text="vector", seeds=seeds)
             model.fit(train, side, enc=enc, docs_vec=vec)
             q, p = model.predict(test, enc=enc, docs_vec=vec)

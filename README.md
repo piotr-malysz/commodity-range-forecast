@@ -21,11 +21,14 @@ price forecast and tests honestly whether it adds anything.
 
 **Headline results.** The price model beats a volatility-scaled benchmark by 2% and the naive "high = close" by 40%
 in median error. Headlines known at the close do not improve tomorrow's forecast: markets have already priced them.
-Headlines published overnight, before the next session opens, do. The best reader is a small transformer distilled
-from an LLM: it tags every headline, and the daily tags improve the range forecast by 1.0% (Diebold-Mariano t = 3.3)
-and predict the direction of the next close 55.1% of the time (AUC 0.58, t = 5.0 against the same network without
-text), in all six markets. With the tags shuffled across days the gain disappears (50.0%). FOMC text adds nothing to
-the range and at most a weak five-day directional signal.
+Headlines published overnight, before the next session opens, do, but only because many of them report the
+overnight price move itself ("oil rises in Asian trade"). A small transformer distilled from an LLM tags every
+headline; its daily tags improve the range forecast by 1.0% (Diebold-Mariano t = 3.3) and predict the direction of
+the next close 55.1% of the time (AUC 0.58, t = 5.0 against the same network without text). Split by tag, the whole
+gain comes from the reports of price moves (55.3%, t = 5.4); the tags for actual news (supply, OPEC, inventories,
+demand, macro, geopolitics, forecasts) add nothing (50.5%, t = -1.0). Once the gap to the next open is a price
+feature, the text adds no range skill and only a small direction gain, again from move reports. FOMC text adds
+nothing to the range and at most a weak five-day directional signal.
 
 ## Problem
 
@@ -94,7 +97,9 @@ training window.
 Files are downloaded at run time from pinned commits and verified with SHA-256; they are not redistributed here.
 Bars with inconsistent prices (high below open or close, low above them; 130 rows, mostly Brent and natural gas) and
 zero-range bars (214 rows, mostly stale Brent and gasoline prints) are removed. Days whose next open gaps by more than
-10 volatility units, typically a contract roll in an unadjusted series, are excluded from training and scoring.
+10 volatility units, typically a contract roll in an unadjusted series, are excluded from training; scores with those
+days included are in `results/scores_including_gap_days.csv`. In the current data no day exceeds the threshold, so the
+two sets of scores are identical.
 
 Text sources:
 
@@ -213,6 +218,8 @@ the pinball loss plus 0.2 times the cross-entropy of the direction.
 | `text_tfidf` | TF-IDF of words and bigrams fitted on the training documents, reduced to 16 dimensions with SVD |
 | `text_attention` | headline or sentence vectors (mean GloVe) pooled by a learned attention over up to 128 headlines or 400 sentences |
 | `text_llm` | 14 daily features from the LLM-distilled headline tagger (below); headline sources only |
+| `text_llm_news` | the tagger features without the two that describe reports of price moves (`move_tone`, `move_share`) |
+| `text_llm_moves` | only `relevance`, `move_tone` and `move_share`: what the headlines say about price moves |
 
 The walk-forward is the same as for the price model: refit every two years from 2010, the base model on all days
 before the test block, the news models on all earlier days with text. Direction tests are Diebold-Mariano statistics
@@ -277,6 +284,17 @@ the pinball loss against `base`; direction t is against `adjust_no_text`):
 | preopen | text_attention | 0.2806 | 0.2960 | -0.19% | -1.0 | 50.8% | 0.502 | -2.3 |
 | preopen | **text_llm** | **0.2776** | **0.2921** | **1.01%** | **3.3** | **55.1%** | **0.576** | **5.0** |
 | preopen | text_llm, tags shuffled across days | | | 0.11% | 1.2 | 50.0% | 0.503 | 0.1 |
+| preopen | text_llm_news (news tags only) | 0.2795 | 0.2958 | 0.03% | 0.3 | 50.5% | 0.505 | -1.0 |
+| preopen | text_llm_moves (price-move tags only) | 0.2776 | 0.2918 | 1.06% | 3.8 | 55.3% | 0.580 | 5.4 |
+| preopen | text_llm, tagger retrained per block on earlier labels | | | 0.16% | 0.7 | 52.6% | 0.536 | 1.5 |
+| preopen | text_llm, tagger per block on as many labels from all years | | | 0.17% | 0.6 | 53.4% | 0.555 | 2.6 |
+
+With the gap to the next open (in volatility units) added to the price features of every adjuster
+(`--control-open`), the control without text already reaches 18.4% skill against the base and 60.1% direction
+accuracy. On top of it the text models do not improve the range (`text_llm` 18.1%, `text_llm_moves` 18.7%) and add
+little to the direction: 61.2% for `text_llm` (t = 2.5), 61.3% for `text_llm_moves` (t = 4.1) and 60.2% for
+`text_llm_news` (t = -1.4). The open of a daily bar is the start of the session, so for electronically traded futures
+it captures only part of the move that the headlines up to 08:00 report.
 
 Other text:
 
@@ -294,23 +312,26 @@ Other text:
   The small gain of all adjusters over the base (0.2%) comes from the network and the price features, not from the
   text. The same holds for MarketWatch gold headlines and for FOMC statements and minutes, where the small sample
   (about 2,000 event rows) even makes the network worse than the linear base.
-- **Overnight news is not.** Headlines published between the settlement and 08:00 the next morning predict the
-  direction of the next close: the tone model is right 54.6% of the time, with t = 4.4 against the control and
-  positive in all six markets (t from 1.7 for gasoline to 3.9 for Brent). It also improves the low forecast by 0.8%
-  and the high by 0.3% relative to the base, with the largest gains for Brent, gold and natural gas (about 1%). This
-  is the check that the pipeline works: when the text carries information that the prices do not, the model finds
-  it.
+- **Overnight headlines help because they report the overnight move.** Headlines published between the settlement
+  and 08:00 the next morning predict the direction of the next close: the tone model is right 54.6% of the time, with
+  t = 4.4 against the control and positive in all six markets (t from 1.7 for gasoline to 3.9 for Brent). The target
+  starts at the previous close, so the overnight move is part of it, and the split of the tagger features shows where
+  the signal comes from: the tags for reports of price moves carry all of it, the tags for news none. The pipeline
+  reads the text correctly, but what it reads is mostly prices already moving, not news the market has not priced.
 - **Reading should be learned from text, not from prices.** The attention network over GloVe headline vectors has to
   learn reading from about 4,000 to 13,000 market-days and overfits (direction t = -2.3 in the overnight window). The
-  tagger learns reading from labeled headlines instead and passes 14 numbers per day to the price model. It is the
-  best text model overnight: 1.0% better range forecasts than the base (twice the gain of the tone model, t = 1.7 for
+  tagger learns reading from labeled headlines instead and passes 14 numbers per day to the price model. With all
+  1,400 labels it is the best text model overnight: 1.0% better range forecasts than the base (twice the gain of the tone model, t = 1.7 for
   the difference), the best direction forecast (t = 1.4 against the tone model) and gains in every market, from 0.4%
   for gasoline to 1.4% for Brent, with direction accuracy between 52.9% (natural gas) and 56.7% (gold). The 90%
   interval for the high becomes slightly too narrow (87.2% coverage).
-- **The placebo rules out a leak through the labels.** The teacher knows market history and could in principle tag a
-  headline with hindsight. With the daily tags shuffled across days of the same topic the overnight gain disappears
-  (direction 50.0%, t = 0.1), so the gain comes from the news of that night. At the close the tags add nothing, as
-  every other text model.
+- **No sign of a leak through the labels, but the gain needs all 1,400 of them.** The teacher knows market history and
+  could in principle tag a headline with hindsight. Shuffling the daily tags across days removes the gain (direction
+  50.0%, t = 0.1), but that test cannot separate a leak from real information, since both are tied to the day. The
+  direct test retrains the tagger for each test block on the labels of earlier headlines only (284 to 1,338 labels):
+  the gain falls to 0.16% and 52.6%. A tagger trained per block on the same number of labels drawn from all years,
+  test years included, does no better (0.17%, 53.4%), so the drop comes from the smaller label sets, not from
+  hindsight in the labels of the test years. At the close the tags add nothing, as every other text model.
 - **The tagger does not transfer to other sources.** On MarketWatch gold headlines, written in a different style and
   delayed by a day, it makes the range forecast worse (-0.5%, t = -2.4).
 - **FOMC text gives at most a weak five-day signal.** Over the five sessions after a release the attention model has
@@ -335,6 +356,9 @@ rangecast text-evaluate --text reuters --window preopen
 rangecast llm-train                               # cross-validates the headline tagger, prints sample tags
 rangecast llm-label --model qwen2.5:7b --n 1400   # optional: new teacher labels from a local LLM endpoint
 rangecast text-evaluate --text reuters --window preopen --placebo
+rangecast text-evaluate --text reuters --window preopen --control-open          # gap to the next open as a price feature
+rangecast text-evaluate --text reuters --window preopen --tagger-walk-forward   # tagger per block on earlier labels only
+rangecast text-evaluate --text reuters --window preopen --tagger-size-control   # same label counts, drawn from all years
 rangecast text-evaluate --text marketwatch        # downloads the gold headlines
 rangecast text-evaluate --text fomc               # Fed statements and minutes
 rangecast text-evaluate --text fomc --horizon 5   # direction over the next five sessions
@@ -368,12 +392,13 @@ archive is cloned once with git, which verifies it against the pinned commit.
 - Headline topics come from keyword lists, so some irrelevant titles remain and some relevant ones (a refinery fire
   described without the word "oil") are missed.
 - The overnight window uses news after the settlement, while the base forecast uses only daily bars. A forecast made
-  at 08:00 would also know the overnight price move, which the bars here do not contain, so the overnight result shows
-  that the model reads the news, not that it would beat a forecaster with intraday prices.
+  at 08:00 would also know the overnight price move, which the bars here do not contain. The `text_llm_news` and
+  `text_llm_moves` split and the `--control-open` run show that the overnight gain is the price move reported in the
+  headlines; an honest test of overnight news needs prices at 08:00, which daily bars do not have.
 - The teacher labels come from one annotator model, without a second opinion, and cover 1,400 headlines from all
-  years, including the test years. They describe only the text of each headline, so no price outcome enters them,
-  and the shuffle placebo is the check against hindsight. A second labeling run with an open model (`llm-label`) would
-  measure how much the labels depend on the teacher.
+  years, including the test years. They describe only the text of each headline, so no price outcome enters them;
+  `--tagger-walk-forward` and `--tagger-size-control` are the checks against hindsight. A second labeling run with an
+  open model (`llm-label`) would measure how much the labels depend on the teacher.
 - MarketWatch headlines have no time stamp and are delayed to the next day, which removes most of their value.
 - The text samples are small for deep models: one document per day and market, and 472 Fed documents. Fine-tuning a
   large language model on them would overfit more than the small adjuster, so text is represented by frozen GloVe

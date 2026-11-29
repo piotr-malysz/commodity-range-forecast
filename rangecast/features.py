@@ -55,10 +55,13 @@ def build(df: pd.DataFrame, com: float = 20.0, max_gap: float = 10.0) -> pd.Data
     return out
 
 
-def usable(feat: pd.DataFrame, need_target: bool = True) -> pd.Series:
+def usable(feat: pd.DataFrame, need_target: bool = True, drop_gaps: bool = True) -> pd.Series:
+    """Rows with finite features (and targets). `roll_or_error` flags days whose next open gaps by more than
+    `max_gap` volatility units; it is known only after the next open, so it may filter training data but the
+    scores are also reported with those days included (drop_gaps=False)."""
     cols = TABULAR + (list(TARGETS) if need_target else [])
     ok = np.isfinite(feat[cols]).all(axis=1) & np.isfinite(feat["sigma"])
-    if need_target:
+    if need_target and drop_gaps:
         ok &= ~feat["roll_or_error"]
     return ok
 
