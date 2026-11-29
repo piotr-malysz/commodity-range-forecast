@@ -5,10 +5,11 @@ import time
 import numpy as np
 import pandas as pd
 
-from .features import TARGETS, TAUS, usable
+from .calendars import EVENTS
+from .features import BASE, TARGETS, TAUS, usable
 from .models import Empirical, HarQuantile, TorchModel, Unscaled, pinball
 
-MODELS = ("unscaled", "empirical", "har_quantile", "torch_mlp", "torch_gru")
+MODELS = ("unscaled", "empirical", "har_quantile_base", "har_quantile", "torch_mlp_base", "torch_mlp", "torch_gru")
 
 
 def make(name: str):
@@ -18,7 +19,12 @@ def make(name: str):
         return Empirical()
     if name == "har_quantile":
         return HarQuantile()
-    return TorchModel(kind=name.split("_")[1])
+    if name == "har_quantile_base":
+        return HarQuantile(BASE)
+    kind = name.split("_")[1]
+    if name.endswith("_base"):
+        return TorchModel(kind=kind, columns=list(BASE))
+    return TorchModel(kind=kind)
 
 
 def _fit_predict(name: str, train: pd.DataFrame, test: pd.DataFrame, feat: pd.DataFrame) -> dict:
@@ -39,7 +45,7 @@ def walk_forward(feat: pd.DataFrame, first_test_year: int = 2010, step: int = 2,
         test = data[(data["next_date"] >= start) & (data["next_date"] < end)]
         if test.empty or train["next_date"].dt.year.nunique() < min_train_years:
             continue
-        block = test[["market", "date", "next_date", "close", "sigma", "next_high", "next_low", *TARGETS]].copy()
+        block = test[["market", "date", "next_date", "close", "sigma", "next_high", "next_low", *TARGETS, *EVENTS]].copy()
         for name in models:
             t0 = time.time()
             pred = _fit_predict(name, train, test, feat)
@@ -66,7 +72,11 @@ def newey_west_t(d: np.ndarray, lags: int = 5) -> float:
 
 
 def scores(pred: pd.DataFrame, models=MODELS, reference: str = "har_quantile", by: str | None = None) -> pd.DataFrame:
-    groups = [("all", pred)] if by is None else list(pred.groupby(by))
+    if by == "event":
+        groups = [(e, pred[pred[e] > 0]) for e in EVENTS] + [("no_event", pred[(pred[list(EVENTS)] == 0).all(axis=1)])]
+        groups = [(n, g) for n, g in groups if len(g)]
+    else:
+        groups = [("all", pred)] if by is None else list(pred.groupby(by))
     rows = []
     for gname, g in groups:
         for t in TARGETS:

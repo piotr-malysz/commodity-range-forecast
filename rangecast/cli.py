@@ -33,6 +33,7 @@ def cmd_evaluate(args) -> None:
     pred.to_csv(out / "predictions.csv.gz", index=False)
     evaluate.scores(pred, tuple(args.models)).to_csv(out / "scores.csv", index=False)
     evaluate.scores(pred, tuple(args.models), by="market").to_csv(out / "scores_by_market.csv", index=False)
+    evaluate.scores(pred, tuple(args.models), by="event").to_csv(out / "scores_by_event.csv", index=False)
     errors = evaluate.price_errors(pred, tuple(args.models))
     errors = pd.concat([pd.DataFrame([evaluate.naive_price_errors(pred)]), errors], ignore_index=True)
     errors.to_csv(out / "price_errors.csv", index=False)

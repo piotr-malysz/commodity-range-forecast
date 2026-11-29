@@ -13,7 +13,7 @@ from .features import TAUS
 
 INK = "#1f2933"
 MUTED = "#7b8794"
-COLORS = {"unscaled": "#9aa5b1", "empirical": "#7b8794", "har_quantile": "#2f6fae", "torch_mlp": "#c2571a", "torch_gru": "#3a8f5c"}
+COLORS = {"unscaled": "#9aa5b1", "empirical": "#7b8794", "har_quantile_base": "#9fbfe0", "har_quantile": "#2f6fae", "torch_mlp_base": "#e8a77f", "torch_mlp": "#c2571a", "torch_gru": "#3a8f5c"}
 
 
 def _style(ax):
@@ -71,7 +71,7 @@ def markdown(df: pd.DataFrame, digits: int = 4) -> str:
 
 def write_summary(out: Path) -> Path:
     parts = ["# Results\n"]
-    for name, title in (("data_quality.csv", "Data quality"), ("scores.csv", "Pooled scores"), ("scores_by_market.csv", "Scores by market"), ("price_errors.csv", "Price errors of the median forecast")):
+    for name, title in (("data_quality.csv", "Data quality"), ("scores.csv", "Pooled scores"), ("scores_by_market.csv", "Scores by market"), ("scores_by_event.csv", "Scores on event days"), ("price_errors.csv", "Price errors of the median forecast")):
         p = out / name
         if p.exists():
             parts += [f"## {title}\n", markdown(pd.read_csv(p)) + "\n"]

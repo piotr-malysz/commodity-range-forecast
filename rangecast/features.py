@@ -2,10 +2,14 @@ from __future__ import annotations
 
 import numpy as np
 import pandas as pd
+from pandas.tseries.holiday import USFederalHolidayCalendar
+
+from .calendars import EVENTS, event_features
 
 TAUS = (0.05, 0.1, 0.25, 0.5, 0.75, 0.9, 0.95)
 TARGETS = ("up", "down")
-TABULAR = ["har_1", "har_5", "har_22", "regime", "ret", "gap", "up_today", "down_today", "close_location", "calendar_gap"]
+BASE = ["har_1", "har_5", "har_22", "regime", "ret", "gap", "up_today", "down_today", "close_location", "calendar_gap"]
+TABULAR = BASE + list(EVENTS)
 SEQUENCE = ["up_today", "down_today", "ret", "gap"]
 PARKINSON = 1.0 / (4.0 * np.log(2.0))
 
@@ -28,8 +32,12 @@ def _market(df: pd.DataFrame, com: float, max_gap: float) -> pd.DataFrame:
     out["down_today"] = np.log(prev / lo) / sigma
     out["close_location"] = (c - lo) / (h - lo) - 0.5
     nxt = df["date"].shift(-1)
+    nxt.iloc[-1] = df["date"].iloc[-1] + pd.offsets.CustomBusinessDay(calendar=USFederalHolidayCalendar())
     out["calendar_gap"] = np.log((nxt - df["date"]).dt.days.clip(1, 10).fillna(1.0))
     out["next_date"] = nxt
+    ev = event_features(str(df["market"].iloc[0]), df["date"], nxt)
+    for col in EVENTS:
+        out[col] = ev[col].to_numpy()
     out["next_high"] = df["high"].shift(-1)
     out["next_low"] = df["low"].shift(-1)
     out["next_open"] = df["open"].shift(-1)

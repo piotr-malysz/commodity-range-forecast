@@ -46,8 +46,11 @@ class Unscaled:
 class HarQuantile:
     name = "har_quantile"
 
+    def __init__(self, columns: list[str] | None = None):
+        self.columns = list(columns or TABULAR)
+
     def fit(self, train: pd.DataFrame):
-        X = sm.add_constant(train[TABULAR].to_numpy(float), has_constant="add")
+        X = sm.add_constant(train[self.columns].to_numpy(float), has_constant="add")
         self.coef = {}
         for t in TARGETS:
             y = train[t].to_numpy(float)
@@ -60,7 +63,7 @@ class HarQuantile:
         return self
 
     def predict(self, df: pd.DataFrame) -> dict:
-        X = sm.add_constant(df[TABULAR].to_numpy(float), has_constant="add")
+        X = sm.add_constant(df[self.columns].to_numpy(float), has_constant="add")
         return {t: np.sort(X @ self.coef[t], axis=1) for t in TARGETS}
 
 
@@ -106,6 +109,7 @@ class TorchModel:
     weight_decay: float = 1e-4
     patience: int = 6
     seeds: tuple = (0, 1)
+    columns: list = field(default_factory=lambda: list(TABULAR))
     nets: list = field(default_factory=list)
 
     @property
@@ -113,7 +117,7 @@ class TorchModel:
         return f"torch_{self.kind}"
 
     def _tensors(self, df: pd.DataFrame, feat: pd.DataFrame):
-        tab = torch.tensor((df[TABULAR].to_numpy(float) - self.mean) / self.std, dtype=torch.float32)
+        tab = torch.tensor((df[self.columns].to_numpy(float) - self.mean) / self.std, dtype=torch.float32)
         market = torch.tensor(df["market"].map(self.markets).fillna(0).to_numpy(int), dtype=torch.long)
         seq = torch.tensor(sequences(feat, df.index.to_numpy(), self.seq_len)) if self.kind == "gru" else None
         return tab, market, seq
@@ -121,8 +125,8 @@ class TorchModel:
     def fit(self, train: pd.DataFrame, feat: pd.DataFrame):
         torch.set_num_threads(2)
         self.markets = {m: i for i, m in enumerate(sorted(feat["market"].unique()))}
-        self.mean = train[TABULAR].mean().to_numpy(float)
-        self.std = train[TABULAR].std().replace(0, 1).to_numpy(float)
+        self.mean = train[self.columns].mean().to_numpy(float)
+        self.std = train[self.columns].std().replace(0, 1).to_numpy(float)
         order = train.sort_values("date")
         cut = int(len(order) * 0.85)
         fit_df, val_df = order.iloc[:cut], order.iloc[cut:]
@@ -133,7 +137,7 @@ class TorchModel:
         self.nets = []
         for seed in self.seeds:
             torch.manual_seed(seed)
-            net = Net(len(self.markets), len(TABULAR), self.kind)
+            net = Net(len(self.markets), len(self.columns), self.kind)
             opt = torch.optim.AdamW(net.parameters(), lr=self.lr, weight_decay=self.weight_decay)
             best, best_state, wait = np.inf, None, 0
             n = len(ytr)
