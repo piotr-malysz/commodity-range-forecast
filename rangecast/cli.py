@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from . import data, evaluate, features, llm, news, predict, report, text, textevaluate
+from . import calibrate, data, evaluate, features, llm, news, predict, report, text, textevaluate
 from .textmodel import TextAdjuster
 
 
@@ -33,23 +33,57 @@ def cmd_evaluate(args) -> None:
     quality.to_csv(out / "data_quality.csv", index=False)
     pred = evaluate.walk_forward(feat, args.first_test_year, args.step, tuple(args.models), log=_log)
     pred.to_csv(out / "predictions.csv.gz", index=False)
-    evaluate.scores(pred, tuple(args.models)).to_csv(out / "scores.csv", index=False)
-    evaluate.scores(pred, tuple(args.models), include_gaps=True).to_csv(out / "scores_including_gap_days.csv", index=False)
-    evaluate.scores(pred, tuple(args.models), by="market").to_csv(out / "scores_by_market.csv", index=False)
-    evaluate.scores(pred, tuple(args.models), by="event").to_csv(out / "scores_by_event.csv", index=False)
+    _score(pred, list(args.models), out)
+
+
+def _score(pred: pd.DataFrame, models: list[str], out: Path) -> None:
+    """Recalibrates the event-aware models, then writes all scores, backtests and figures."""
+    base = [m for m in calibrate.CALIBRATED if m in models]
+    offsets = []
+    for m in base:
+        pred, state = calibrate.recalibrate(pred, m)
+        offsets.append(state)
+        _log(f"recalibrated {m}")
+    models = models + [m + calibrate.SUFFIX for m in base]
+    if offsets:
+        pd.concat(offsets).to_csv(out / "calibration_offsets.csv", index=False)
+        tested = ["empirical"] * ("empirical" in models) + [x for m in base for x in (m, m + calibrate.SUFFIX)]
+        tests = calibrate.backtests(pred, tested)
+        tests.to_csv(out / "calibration_tests.csv", index=False)
+        calibrate.rejections(tests).to_csv(out / "calibration_rejections.csv", index=False)
+        calibrate.sensitivity(pred, base[0]).to_csv(out / "calibration_sensitivity.csv", index=False)
+        report.plot_market_coverage(pred, base[0], out / "coverage_by_market.png")
+    evaluate.scores(pred, tuple(models)).to_csv(out / "scores.csv", index=False)
+    evaluate.scores(pred, tuple(models), include_gaps=True).to_csv(out / "scores_including_gap_days.csv", index=False)
+    evaluate.scores(pred, tuple(models), by="market").to_csv(out / "scores_by_market.csv", index=False)
+    evaluate.scores(pred, tuple(models), by="event").to_csv(out / "scores_by_event.csv", index=False)
     clean = pred[~pred["roll_or_error"].astype(bool)]
-    errors = evaluate.price_errors(clean, tuple(args.models))
+    errors = evaluate.price_errors(clean, tuple(models))
     errors = pd.concat([pd.DataFrame([evaluate.naive_price_errors(clean)]), errors], ignore_index=True)
     errors.to_csv(out / "price_errors.csv", index=False)
-    report.plot_calibration(clean, tuple(args.models), out / "calibration.png")
-    report.plot_example(pred, "CL", "har_quantile" if "har_quantile" in args.models else args.models[-1], out / "example_cl.png", "2024-01-01", "2024-06-30")
+    report.plot_calibration(clean, tuple(m for m in models if not m.endswith(calibrate.SUFFIX)), out / "calibration.png")
+    report.plot_example(pred, "CL", "har_quantile" if "har_quantile" in models else models[-1], out / "example_cl.png", "2024-01-01", "2024-06-30")
     report.write_summary(out)
     _log(f"wrote {out}")
 
 
+def cmd_calibrate(args) -> None:
+    """Recalibration and scores from the stored walk-forward predictions, without refitting the models."""
+    out = Path(args.out)
+    pred = pd.read_csv(out / "predictions.csv.gz", parse_dates=["date", "next_date"])
+    models = [m for m in evaluate.MODELS if f"{m}:up:0.5" in pred.columns]
+    _score(pred, models, out)
+
+
 def cmd_predict(args) -> None:
     feat, _ = _features(args)
-    table = predict.forecast(feat, args.model, args.market)
+    offsets = None
+    if args.calibrated:
+        path = Path(args.out) / "calibration_offsets.csv"
+        if not path.exists():
+            raise SystemExit(f"{path} not found: run `rangecast evaluate` (or `rangecast calibrate`) first")
+        offsets = pd.read_csv(path, parse_dates=["last_date"])
+    table = predict.forecast(feat, args.model, args.market, offsets)
     with pd.option_context("display.width", 200, "display.max_columns", 30, "display.float_format", "{:.3f}".format):
         print(table.T.to_string(header=False))
 
@@ -204,7 +238,10 @@ def main(argv=None) -> None:
     p = sub.add_parser("predict")
     p.add_argument("market", nargs="*")
     p.add_argument("--model", default="har_quantile")
+    p.add_argument("--calibrated", action="store_true", help="shift the quantiles by the per-market offsets stored by evaluate")
     p.set_defaults(func=cmd_predict)
+    p = sub.add_parser("calibrate", help="recalibrate and rescore the stored walk-forward predictions")
+    p.set_defaults(func=cmd_calibrate)
     args = parser.parse_args(argv)
     args.func(args)
 

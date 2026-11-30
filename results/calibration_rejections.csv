@@ -1,0 +1,8 @@
+model,kupiec,independence,dq,cells
+empirical,14,11,21,24
+har_quantile,14,3,16,24
+har_quantile_cal,4,3,12,24
+torch_gru,11,1,17,24
+torch_gru_cal,6,3,12,24
+torch_mlp,13,0,14,24
+torch_mlp_cal,5,1,11,24

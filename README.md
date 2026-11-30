@@ -20,7 +20,10 @@ price forecast and tests honestly whether it adds anything.
 | news model | headlines or Fed text known at the close (or before the next open), tagger output | shifted and rescaled quantiles, probability of a higher close |
 
 **Headline results.** The price model beats a volatility-scaled benchmark by 2% and the naive "high = close" by 40%
-in median error. Headlines known at the close do not improve tomorrow's forecast: markets have already priced them.
+in median error. Pooled across markets it is calibrated on average but not market by market: its 90% interval for
+the high holds 86.7% of Brent outcomes and 92.9% of heating oil outcomes. An online recalibration per market brings
+every market to 89-92%, cuts the rejected tail backtests from 14 to 4 of 24 and lowers the loss of every model it
+is applied to (DM t from 2.2 to 5.3). Headlines known at the close do not improve tomorrow's forecast: markets have already priced them.
 Headlines published overnight, before the next session opens, do, but only because many of them report the
 overnight price move itself ("oil rises in Asian trade"). A small transformer distilled from an LLM tags every
 headline; its daily tags improve the range forecast by 1.0% (Diebold-Mariano t = 3.3) and predict the direction of
@@ -55,6 +58,7 @@ Every model returns the 5, 10, 25, 50, 75, 90 and 95% quantiles of both targets.
 | `torch_mlp_base` | PyTorch MLP on the range features plus a learned embedding per market; two seeds |
 | `torch_mlp` | the same plus the event flags |
 | `torch_gru` | the MLP with event flags plus a GRU over the last 40 days of normalized open, high, low and close moves |
+| `*_cal` | `har_quantile`, `torch_mlp` or `torch_gru`, recalibrated online per market (see [Calibration by market](#calibration-by-market)) |
 
 ### Scheduled events
 
@@ -84,6 +88,9 @@ training window.
 - Coverage of the 80% and 90% intervals.
 - Diebold-Mariano statistics against `har_quantile` on the daily sum of losses across markets (Newey-West, 5 lags).
   Negative values mean the model is worse than `har_quantile`.
+- Tail backtests of the 5% and 95% quantiles of the high and the low in every market: Kupiec (1995) for the rate of
+  exceedances, Christoffersen (1998) for their independence, and the dynamic quantile test of Engle and Manganelli
+  (2004), which asks whether exceedances can be predicted from their own four lags and the forecast itself.
 - Error of the median forecast in percent of price, compared with the naive forecast "tomorrow's high equals today's
   close".
 
@@ -125,6 +132,9 @@ Your own data can be added with `--csv` (columns `date, open, high, low, close`,
 | PyTorch MLP, no events | 0.3146 | 16.1% | 1.7% | -3.1 | 91.9% | 0.3403 | -2.4 |
 | PyTorch MLP + events | 0.3135 | 16.4% | 2.0% | -0.9 | 91.8% | 0.3390 | -0.8 |
 | PyTorch GRU + events | 0.3137 | 16.4% | 2.0% | -1.1 | 91.2% | 0.3390 | -0.6 |
+| HAR + events, recalibrated | 0.3125 | 16.7% | 2.3% | 2.9 | 90.6% | 0.3383 | 0.7 |
+| **MLP + events, recalibrated** | **0.3123** | **16.7%** | **2.4%** | 1.7 | 90.7% | **0.3382** | 0.4 |
+| GRU + events, recalibrated | 0.3129 | 16.6% | 2.2% | 0.4 | 90.6% | 0.3385 | -0.0 |
 
 Pinball loss for tomorrow's high on the days with a scheduled event:
 
@@ -165,7 +175,62 @@ Pinball loss for tomorrow's high on the days with a scheduled event:
   volatility scaling, 1.09% for "high = today's close"). Errors are larger for natural gas (pinball about 0.50%) and
   smaller for gold (about 0.15%).
 
-The full tables, including results by market, are in `results/`.
+### Calibration by market
+
+The models are fitted on all six markets together, which is what makes them stable, but a quantile that is right on
+average can be too wide in one market and too narrow in another. Across the twelve market-target pairs the 90%
+interval of the HAR model holds between 85.6% (the low of Brent) and 92.9% (the high of heating oil) of outcomes,
+and the Kupiec test rejects the 5% or 95% quantile in 14 of the 24 tails.
+
+The recalibration (`rangecast/calibrate.py`) shifts every quantile of every market and target by an offset that is
+updated after each outcome, as in adaptive conformal inference (Gibbs and Candès 2021) and quantile tracking
+(Angelopoulos, Candès and Tibshirani 2023):
+
+```
+offset <- offset + gamma * (tau - 1{outcome <= adjusted quantile})
+```
+
+The step `gamma` is not tuned on the test years. Six trackers run side by side (`gamma` = 0, 0.001, 0.0025, 0.005,
+0.01, 0.02), and every day the forecast comes from the one with the lowest discounted pinball loss (factor 0.999)
+on the days before, so `gamma` = 0, no change, is always an option. Every adjusted forecast uses only outcomes known
+when it was made.
+
+![Coverage of the 90% interval by market](results/coverage_by_market.png)
+
+| model | Kupiec rejects | Christoffersen rejects | DQ rejects |
+|---|---|---|---|
+| volatility-scaled benchmark | 14 | 11 | 21 |
+| HAR + events | 14 | 3 | 16 |
+| HAR + events, recalibrated | **4** | 3 | **12** |
+| MLP + events | 13 | 0 | 14 |
+| MLP + events, recalibrated | **5** | 1 | **11** |
+| GRU + events | 11 | 1 | 17 |
+| GRU + events, recalibrated | **6** | 3 | **12** |
+
+Rejections at the 5% level out of 24 tails (six markets, high and low, 5% and 95% quantiles).
+
+- **Coverage becomes right in every market.** After recalibration the 90% interval holds 89.2% to 91.6% of outcomes in
+  each market and target. Brent, whose intervals were too narrow, gains the most; crude and heating oil, whose
+  intervals were too wide, get narrower ones.
+- **The loss falls for every model.** For the high and the low together the gain is 0.12% for the HAR model (DM t =
+  2.2 against the same model without recalibration), 0.31% for the MLP (t = 5.3) and 0.20% for the GRU (t = 3.5).
+  The recalibrated MLP has the lowest loss of all models; against the HAR reference the difference is not
+  significant (t = 1.7 for the high, 0.4 for the low).
+- **The result does not depend on the step.** With any fixed step between 0.001 and 0.01 the loss is within 0.0003
+  of the online choice; `results/calibration_sensitivity.csv` lists all of them.
+- **What recalibration cannot fix.** A shift moves the level of a quantile but not its dynamics. The dynamic
+  quantile test still rejects in 12 of the 24 tails, nine of them the inner 5% quantile of the high or of the low.
+  That quantile is crossed on the days when the whole next session trades on one side of the close (98% of the
+  exceedances for the high, more than 99% for the low): the market gaps and never returns to the previous close.
+  When this happens can be predicted from the forecast and the past exceedances, so the shape of the distribution
+  around gaps is a model problem, not a calibration problem.
+
+`rangecast predict --calibrated` applies the last offsets of each market from the walk-forward
+(`results/calibration_offsets.csv`) to the live forecast. They describe the models up to the last outcome in the
+data, June 2024 for the energy markets, so with a current `--csv` file they should be refreshed with
+`rangecast evaluate`.
+
+The full tables, including results by market and every tail backtest, are in `results/`.
 
 ## News model
 
@@ -347,8 +412,10 @@ pip install -e .                                  # or pip install -r requiremen
 rangecast download
 rangecast predict CL NG GC                        # quantiles of tomorrow's high and low after the last available day, with scheduled events
 rangecast predict --model torch_gru CL
+rangecast predict --calibrated CL NG GC          # with the per-market offsets from the last evaluate
 rangecast --csv my_wheat.csv --csv-market ZW predict ZW
 rangecast evaluate                                # walk-forward 2010-2026, about 10 minutes on 2 CPU cores
+rangecast calibrate                               # recalibration, tail backtests and scores from stored predictions, seconds
 git clone https://github.com/mike0sv/Reuters-full-data-set reuters   # 2.3 GB, then: git -C reuters checkout f364f74
 rangecast news-build --reuters-dir reuters        # filters 142,606 commodity headlines into data/, about 3 minutes
 rangecast text-evaluate --text reuters            # news known at the close, about 10 minutes
@@ -443,5 +510,11 @@ archive is cloned once with git, which verifies it against the pinned commit.
 - Gentzkow M., Kelly B., Taddy M. (2019), Text as data, Journal of Economic Literature 57(3).
 - Pennington J., Socher R., Manning C. (2014), GloVe: global vectors for word representation, EMNLP.
 - Bahdanau D., Cho K., Bengio Y. (2015), Neural machine translation by jointly learning to align and translate, ICLR.
+- Kupiec P. (1995), Techniques for verifying the accuracy of risk measurement models, Journal of Derivatives 3(2).
+- Christoffersen P. (1998), Evaluating interval forecasts, International Economic Review 39(4).
+- Engle R., Manganelli S. (2004), CAViaR: conditional autoregressive value at risk by regression quantiles, Journal
+  of Business and Economic Statistics 22(4).
+- Gibbs I., Candès E. (2021), Adaptive conformal inference under distribution shift, NeurIPS.
+- Angelopoulos A., Candès E., Tibshirani R. (2023), Conformal PID control for time series prediction, NeurIPS.
 - Bjursell J., Gentle J., Wang G. (2015), Inventory announcements, jump dynamics, volatility and trading volume in
   U.S. energy futures markets, Energy Economics 48.
