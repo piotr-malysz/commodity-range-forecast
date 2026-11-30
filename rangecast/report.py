@@ -13,7 +13,7 @@ from .features import TAUS
 
 INK = "#1f2933"
 MUTED = "#7b8794"
-COLORS = {"unscaled": "#9aa5b1", "empirical": "#7b8794", "har_quantile_base": "#9fbfe0", "har_quantile": "#2f6fae", "torch_mlp_base": "#e8a77f", "torch_mlp": "#c2571a", "torch_gru": "#3a8f5c"}
+COLORS = {"unscaled": "#9aa5b1", "empirical": "#7b8794", "har_quantile_base": "#9fbfe0", "har_quantile": "#2f6fae", "torch_mlp_base": "#e8a77f", "torch_mlp": "#c2571a", "torch_gru": "#3a8f5c", "gbm_quantile": "#8e5bb5", "ensemble": "#1f2933"}
 COLORS.update({m + "_cal": c for m, c in list(COLORS.items())})
 
 
@@ -98,7 +98,7 @@ def markdown(df: pd.DataFrame, digits: int = 4) -> str:
 
 def write_summary(out: Path) -> Path:
     parts = ["# Results\n"]
-    for name, title in (("data_quality.csv", "Data quality"), ("scores.csv", "Pooled scores"), ("scores_including_gap_days.csv", "Pooled scores including days with a gap above 10 volatility units"), ("scores_by_market.csv", "Scores by market"), ("scores_by_event.csv", "Scores on event days"), ("price_errors.csv", "Price errors of the median forecast"), ("calibration_rejections.csv", "Tail backtests: rejections at 5% out of 24 market-target-tail cells"), ("calibration_sensitivity.csv", "Recalibration with fixed steps and with the online choice"), ("calibration_tests.csv", "Tail backtests by market")):
+    for name, title in (("data_quality.csv", "Data quality"), ("scores.csv", "Pooled scores"), ("scores_including_gap_days.csv", "Pooled scores including days with a gap above 10 volatility units"), ("scores_by_market.csv", "Scores by market"), ("scores_by_event.csv", "Scores on event days"), ("price_errors.csv", "Price errors of the median forecast"), ("calibration_rejections.csv", "Tail backtests: rejections at 5% out of 24 market-target-tail cells"), ("calibration_sensitivity.csv", "Recalibration with fixed steps and with the online choice"), ("experiments.csv", "Candidate improvements"), ("econ_risk_budget.csv", "Intraday risk budget"), ("econ_bands.csv", "Limit and stop bands at the forecast quantiles"), ("econ_bands_by_period.csv", "Bands by period"), ("calibration_tests.csv", "Tail backtests by market")):
         p = out / name
         if p.exists():
             parts += [f"## {title}\n", markdown(pd.read_csv(p)) + "\n"]

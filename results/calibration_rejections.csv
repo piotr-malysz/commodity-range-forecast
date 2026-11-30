@@ -1,5 +1,9 @@
 model,kupiec,independence,dq,cells
 empirical,14,11,21,24
+ensemble,9,1,13,24
+ensemble_cal,5,1,9,24
+gbm_quantile,11,1,12,24
+gbm_quantile_cal,0,2,6,24
 har_quantile,14,3,16,24
 har_quantile_cal,4,3,12,24
 torch_gru,11,1,17,24

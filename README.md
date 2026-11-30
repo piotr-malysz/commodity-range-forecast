@@ -19,11 +19,13 @@ price forecast and tests honestly whether it adds anything.
 | headline tagger | one headline | commodity, event type, direction for the price, magnitude: a PyTorch transformer distilled from LLM labels |
 | news model | headlines or Fed text known at the close (or before the next open), tagger output | shifted and rescaled quantiles, probability of a higher close |
 
-**Headline results.** The price model beats a volatility-scaled benchmark by 2% and the naive "high = close" by 40%
-in median error. Pooled across markets it is calibrated on average but not market by market: its 90% interval for
-the high holds 86.7% of Brent outcomes and 92.9% of heating oil outcomes. An online recalibration per market brings
-every market to 89-92%, cuts the rejected tail backtests from 14 to 4 of 24 and lowers the loss of every model it
-is applied to (DM t from 2.2 to 5.3). Headlines known at the close do not improve tomorrow's forecast: markets have already priced them.
+**Headline results.** The best price model, an average of a quantile regression, an MLP and gradient-boosted trees,
+recalibrated online per market, beats a volatility-scaled benchmark by 2.3-2.9% and the HAR quantile regression by
+0.7% (DM t = 7.8, better in every market), and the naive "high = close" by 40% in median error. Its 90% intervals
+hold 89.5-91.4% of outcomes in every market. Sized on its 95% quantile, a position breaches its intraday risk budget
+on 4.1-5.6% of days in every market, against 0.2-12% with a fixed percentage stop. As a trading signal the band is
+worth nothing on its own: resting limit orders at the forecast quantiles fill exactly as often as forecast but lose
+money, because commodity sessions that reach one edge of the band tend to keep going. Headlines known at the close do not improve tomorrow's forecast: markets have already priced them.
 Headlines published overnight, before the next session opens, do, but only because many of them report the
 overnight price move itself ("oil rises in Asian trade"). A small transformer distilled from an LLM tags every
 headline; its daily tags improve the range forecast by 1.0% (Diebold-Mariano t = 3.3) and predict the direction of
@@ -58,7 +60,15 @@ Every model returns the 5, 10, 25, 50, 75, 90 and 95% quantiles of both targets.
 | `torch_mlp_base` | PyTorch MLP on the range features plus a learned embedding per market; two seeds |
 | `torch_mlp` | the same plus the event flags |
 | `torch_gru` | the MLP with event flags plus a GRU over the last 40 days of normalized open, high, low and close moves |
-| `*_cal` | `har_quantile`, `torch_mlp` or `torch_gru`, recalibrated online per market (see [Calibration by market](#calibration-by-market)) |
+| `gbm_quantile` | gradient-boosted trees with the pinball loss (scikit-learn), one per target and quantile, on the HAR features, the event flags, the market and five features of gaps and trend (below) |
+| `ensemble` | equal-weight average of the quantiles of `har_quantile`, `torch_mlp` and `gbm_quantile` |
+| `*_cal` | any of the event-aware models, recalibrated online per market (see [Calibration by market](#calibration-by-market)) |
+
+The boosted trees also see five features that the other models do not use: the share of the variance that happens
+between sessions (an EWMA of squared open-to-previous-close gaps against the range variance), the ratio of
+close-to-close to range variance, the share of the last 22 sessions that traded entirely on one side of the previous
+close, and the 5- and 22-day trend in volatility units. They were added after the recalibration showed that the
+largest remaining errors are the days on which the market gaps and does not come back.
 
 ### Scheduled events
 
@@ -135,6 +145,9 @@ Your own data can be added with `--csv` (columns `date, open, high, low, close`,
 | HAR + events, recalibrated | 0.3125 | 16.7% | 2.3% | 2.9 | 90.6% | 0.3383 | 0.7 |
 | **MLP + events, recalibrated** | **0.3123** | **16.7%** | **2.4%** | 1.7 | 90.7% | **0.3382** | 0.4 |
 | GRU + events, recalibrated | 0.3129 | 16.6% | 2.2% | 0.4 | 90.6% | 0.3385 | -0.0 |
+| boosted trees | 0.3111 | 17.1% | 2.8% | 4.5 | 89.6% | 0.3371 | 2.5 |
+| ensemble | 0.3111 | 17.1% | 2.8% | 8.5 | 91.2% | 0.3365 | 5.4 |
+| **ensemble, recalibrated** | **0.3107** | **17.2%** | **2.9%** | **7.9** | 90.7% | **0.3365** | **4.7** |
 
 Pinball loss for tomorrow's high on the days with a scheduled event:
 
@@ -152,6 +165,7 @@ Pinball loss for tomorrow's high on the days with a scheduled event:
 | unscaled | 0.77% | 1.16% | 0.80% |
 | HAR quantile regression + events | 0.65% | 1.03% | 0.69% |
 | PyTorch MLP + events | 0.65% | 1.04% | 0.70% |
+| ensemble, recalibrated | 0.65% | 1.03% | 0.68% |
 
 ![WTI forecasts, first half of 2024](results/example_cl.png)
 
@@ -163,11 +177,17 @@ Pinball loss for tomorrow's high on the days with a scheduled event:
   loss on OPEC days (2% for the MLP) and 1-1.4% on FOMC days, but only 0.2-0.4% on EIA and employment-report days,
   which are frequent and already priced into the normal range. On OPEC days the upside move averages about 1.0
   volatility units instead of 0.74.
-- **The neural networks still do not beat a linear quantile regression.** With events the MLP and the GRU close most
-  of the gap (DM t between -0.6 and -1.1, no longer significant), and the GRU has the lowest loss on FOMC and
-  employment-report days. By market the networks are significantly better for gold (t = 2.0 to 2.6) and for the low of
-  natural gas (t = 1.8 to 1.9), and worse for Brent. With six markets and about 33,000 training days there is too
-  little data for a network to find structure that a linear model on good features misses.
+- **The neural networks do not beat a linear quantile regression; boosted trees on gap features do.** With events the
+  MLP and the GRU close most of the gap (DM t between -0.6 and -1.1), and the GRU has the lowest loss on FOMC and
+  employment-report days, but with six markets and about 33,000 training days there is too little data for a network
+  to find structure that a linear model on good features misses. Boosted trees with the gap and trend features are
+  0.5% better than the HAR model (t = 4.5 for the high, 2.5 for the low). The same trees without those features gain
+  a third as much (0.19%) and the HAR model with them at most 0.11%, so the gain needs both: the features describe when gaps
+  happen and the trees use them in interactions a linear quantile regression cannot express.
+- **Averaging is better than choosing.** The equal-weight ensemble of the HAR model, the MLP and the trees is 0.6%
+  better than the HAR model before recalibration (t = 8.9) and 0.7% after it (t = 7.8), and better in every market and
+  target (t from 1.5 for the low of gasoline to 6.1 for the high of Brent) and in each of 2010-2016, 2017-2020 and
+  2021-2026. The members make different errors, and the average of their quantiles keeps the calibration of each.
 - **All volatility-aware models are well calibrated.** The 90% intervals contain the outcome on 90-92% of days and the
   median splits outcomes close to 50/50. The unscaled benchmark is calibrated on average, but its intervals are too
   wide in calm periods and too narrow in turbulent ones, which is why its pinball loss is 15% higher.
@@ -206,16 +226,20 @@ when it was made.
 | MLP + events, recalibrated | **5** | 1 | **11** |
 | GRU + events | 11 | 1 | 17 |
 | GRU + events, recalibrated | **6** | 3 | **12** |
+| boosted trees | 11 | 1 | 12 |
+| boosted trees, recalibrated | **0** | 2 | **6** |
+| ensemble | 9 | 1 | 13 |
+| ensemble, recalibrated | **5** | 1 | **9** |
 
 Rejections at the 5% level out of 24 tails (six markets, high and low, 5% and 95% quantiles).
 
 - **Coverage becomes right in every market.** After recalibration the 90% interval holds 89.2% to 91.6% of outcomes in
   each market and target. Brent, whose intervals were too narrow, gains the most; crude and heating oil, whose
   intervals were too wide, get narrower ones.
-- **The loss falls for every model.** For the high and the low together the gain is 0.12% for the HAR model (DM t =
-  2.2 against the same model without recalibration), 0.31% for the MLP (t = 5.3) and 0.20% for the GRU (t = 3.5).
-  The recalibrated MLP has the lowest loss of all models; against the HAR reference the difference is not
-  significant (t = 1.7 for the high, 0.4 for the low).
+- **The loss falls where the model is pooled.** For the high and the low together the gain is 0.12% for the HAR
+  model (DM t = 2.2 against the same model without recalibration), 0.31% for the MLP (t = 5.3) and 0.20% for the GRU
+  (t = 3.5). The boosted trees split by market themselves and gain nothing (-0.04%, t = -0.7), and the ensemble gains
+  0.07% (t = 1.3); for them the recalibration fixes the tails rather than the loss.
 - **The result does not depend on the step.** With any fixed step between 0.001 and 0.01 the loss is within 0.0003
   of the online choice; `results/calibration_sensitivity.csv` lists all of them.
 - **What recalibration cannot fix.** A shift moves the level of a quantile but not its dynamics. The dynamic
@@ -223,12 +247,93 @@ Rejections at the 5% level out of 24 tails (six markets, high and low, 5% and 95
   That quantile is crossed on the days when the whole next session trades on one side of the close (98% of the
   exceedances for the high, more than 99% for the low): the market gaps and never returns to the previous close.
   When this happens can be predicted from the forecast and the past exceedances, so the shape of the distribution
-  around gaps is a model problem, not a calibration problem.
+  around gaps is a model problem, not a calibration problem. The gap features address it: the recalibrated boosted
+  trees pass the Kupiec test in all 24 tails and the dynamic quantile test in 18.
 
 `rangecast predict --calibrated` applies the last offsets of each market from the walk-forward
 (`results/calibration_offsets.csv`) to the live forecast. They describe the models up to the last outcome in the
 data, June 2024 for the energy markets, so with a current `--csv` file they should be refreshed with
 `rangecast evaluate`.
+
+### What else was tried
+
+`rangecast experiments` runs eleven candidates through the same walk-forward. Gains are for the high and the low
+together; the recalibrated column compares each recalibrated model with the recalibrated HAR model.
+
+| candidate | gain vs HAR | t | recalibrated gain | t |
+|---|---|---|---|---|
+| PyTorch MLP + events | -0.15% | -1.0 | 0.05% | 0.3 |
+| HAR + one intercept per market | -0.18% | -3.6 | 0.04% | 1.6 |
+| HAR + gap features | 0.11% | 3.0 | 0.03% | 0.9 |
+| HAR + trend features | 0.00% | 0.1 | -0.00% | -0.1 |
+| HAR + gap and trend features + market intercepts | 0.01% | 0.3 | 0.08% | 1.8 |
+| boosted trees, HAR features only | 0.19% | 1.7 | 0.14% | 1.4 |
+| boosted trees, all features | 0.53% | 4.5 | 0.37% | 3.2 |
+| average of HAR and MLP | 0.22% | 3.2 | 0.25% | 3.9 |
+| average of HAR and trees (all features) | **0.64%** | **10.7** | 0.53% | **8.7** |
+| average of HAR, MLP and trees (HAR features only) | 0.45% | 6.5 | 0.43% | 6.8 |
+| **ensemble: HAR, MLP and trees (all features)** | 0.61% | 8.9 | **0.56%** | 8.5 |
+
+- Market intercepts do in a regression what the recalibration does online, and worse: the recalibration adapts as
+  markets change, intercepts fitted on all earlier years do not.
+- The gap and trend features add little to a linear model and a lot to trees.
+- Averages beat their members. The average of HAR and trees alone is as good as the three-model ensemble: better
+  before recalibration, slightly worse after it. The main results use the three-model ensemble because it has the
+  lowest recalibrated loss, but the choice between the two is within noise.
+
+### What the forecast is worth
+
+Pinball loss is not money, so `rangecast/econ.py` puts the forecasts to two uses a desk has every day. Both are
+computed from daily bars without assumptions about the order of prices within the session.
+
+**Intraday risk budget.** A long position is sized so that a fall to the 95% quantile of tomorrow's low costs 1% of
+capital (a short one on the high). With a good forecast the budget is breached on 5% of days in every market, and
+the sharper the forecast, the larger the position it allows for that risk.
+
+| sizing rule | breached, long | by market | breached, short | by market | mean exposure (notional / capital) |
+|---|---|---|---|---|---|
+| fixed percentage move (`unscaled`) | 4.5% | 0.5-10.1% | 4.5% | 0.2-12.0% | 0.20 |
+| volatility-scaled move (`empirical`) | 5.2% | 4.2-6.8% | 4.4% | 3.3-5.5% | 0.30 |
+| HAR + events, recalibrated | 5.1% | 4.5-5.6% | 4.5% | 3.9-5.3% | 0.30-0.31 |
+| ensemble, recalibrated | 5.1% | 4.7-5.6% | 4.5% | 4.1-5.1% | 0.30-0.31 |
+
+A fixed percentage stop is right on average and wrong in every market: it is hit on 0.2-0.5% of days in gold and on
+10-12% in natural gas. Scaling by volatility fixes most of that and allows 50% more exposure for the same average breach
+rate. The models and the recalibration then narrow the spread across markets to about one percentage point.
+
+**Limit and stop orders at the forecast quantiles.** After the close a trader rests a buy limit at the `tau`
+quantile of tomorrow's low and a sell limit at the `tau` quantile of tomorrow's high, so each fills with
+probability 1 - `tau`, and flattens at the next settlement. A day earns the band if both fill, the move to the
+settlement if one fills, and nothing otherwise, whatever the order of the fills. A limit fills only if the market
+trades one tick through it, at the open if the session opens through it; flattening costs one tick. The mirror rule
+puts stop orders at the same prices (buy above, sell below) with one tick of slippage. Under a martingale both earn
+nothing before costs, so they measure whether commodity sessions revert or run once they reach the band.
+
+| rule, band at the median (each side fills on half the days) | buy fills | sell fills | bp per day | Sharpe | t |
+|---|---|---|---|---|---|
+| limits, fixed percentage band | 46.5% | 47.1% | -3.8 | -0.64 | -2.7 |
+| limits, volatility-scaled band | 48.6% | 49.6% | -5.8 | -1.14 | -4.8 |
+| limits, ensemble recalibrated | 49.2% | 49.9% | -6.2 | -1.11 | -4.7 |
+| stops, volatility-scaled band | 50.1% | 48.9% | 1.5 | 0.52 | 2.2 |
+| stops, ensemble recalibrated | 50.3% | 49.6% | 1.7 | 0.44 | 1.9 |
+
+Sharpe ratios are annualized for a portfolio that gives each market the same risk; t statistics use Newey-West
+errors. All four bands and both rules are in `results/econ_bands.csv`, sub-periods in
+`results/econ_bands_by_period.csv`.
+
+- **The forecast is right about fills.** The recalibrated ensemble fills each side on 49-50% of days at the median
+  band and on 24.7-25.1% at the 75% band, as forecast. The fixed percentage band misses by about 3 points.
+- **Providing liquidity at the band loses.** With a volatility-aware forecast resting limits lose money in every band
+  (1 to 6 bp a day, less the wider the band) and in every sub-period (t = -4.9 in 2010-2016, -1.8 in 2017-2020,
+  -1.5 in 2021-2026 for the ensemble). When a commodity session reaches one edge of its expected range it tends to keep
+  going: the limits are filled by the moves that continue.
+- **The mirror rule is not a strategy.** Stops at the same prices earn 1.5-1.7 bp a day after costs (Sharpe 0.4-0.5),
+  but all of it comes from 2010-2016 (4.0 bp, t = 2.7 for the ensemble). In 2017-2020 and 2021-2026 it earns nothing
+  (t between -0.1 and 0.5), and a better forecast does not earn more than the volatility-scaled band. This rule was
+  not specified in advance: it is the reverse of the limit test, reported because its result follows from that test.
+
+The value of the forecast is in sizing and planning, where it has to be right in every market and on every day, not
+in a directional bet.
 
 The full tables, including results by market and every tail backtest, are in `results/`.
 
@@ -413,9 +518,11 @@ rangecast download
 rangecast predict CL NG GC                        # quantiles of tomorrow's high and low after the last available day, with scheduled events
 rangecast predict --model torch_gru CL
 rangecast predict --calibrated CL NG GC          # with the per-market offsets from the last evaluate
+rangecast predict --model ensemble --calibrated CL   # the best model: HAR, MLP and boosted trees, recalibrated
 rangecast --csv my_wheat.csv --csv-market ZW predict ZW
 rangecast evaluate                                # walk-forward 2010-2026, about 10 minutes on 2 CPU cores
-rangecast calibrate                               # recalibration, tail backtests and scores from stored predictions, seconds
+rangecast calibrate                               # recalibration, tail backtests, trading and risk tables from stored predictions
+rangecast experiments                             # the candidate improvements in the same walk-forward, about 10 minutes
 git clone https://github.com/mike0sv/Reuters-full-data-set reuters   # 2.3 GB, then: git -C reuters checkout f364f74
 rangecast news-build --reuters-dir reuters        # filters 142,606 commodity headlines into data/, about 3 minutes
 rangecast text-evaluate --text reuters            # news known at the close, about 10 minutes
@@ -472,7 +579,12 @@ archive is cloned once with git, which verifies it against the pinned commit.
   vectors, TF-IDF and word counts.
 - OPEC statements and EIA commentary would be close to oil prices, but no archive of them with timestamps is openly
   available in a form that can be downloaded and verified.
-- Nothing here is a trading strategy, and no costs or slippage are evaluated.
+- The trading test uses daily bars, one tick of cost and fills at the limit or the open. Queue position, partial
+  fills and the bid-ask spread of each market are not modelled, and a resting limit can be filled less often than a
+  trade one tick through it suggests.
+- The ensemble and the gap features were chosen after the first round of results, from eleven candidates that are
+  all reported in `results/experiments.csv`. Its gain is large against that number of trials and holds in every
+  market and sub-period, but it is not a pre-registered test.
 
 ## References
 
@@ -510,6 +622,10 @@ archive is cloned once with git, which verifies it against the pinned commit.
 - Gentzkow M., Kelly B., Taddy M. (2019), Text as data, Journal of Economic Literature 57(3).
 - Pennington J., Socher R., Manning C. (2014), GloVe: global vectors for word representation, EMNLP.
 - Bahdanau D., Cho K., Bengio Y. (2015), Neural machine translation by jointly learning to align and translate, ICLR.
+- Caporin M., Ranaldo A., Santucci de Magistris P. (2013), On the predictability of stock prices: a case for high
+  and low prices, Journal of Banking and Finance 37(12).
+- Friedman J. (2001), Greedy function approximation: a gradient boosting machine, Annals of Statistics 29(5).
+- Timmermann A. (2006), Forecast combinations, Handbook of Economic Forecasting 1.
 - Kupiec P. (1995), Techniques for verifying the accuracy of risk measurement models, Journal of Derivatives 3(2).
 - Christoffersen P. (1998), Evaluating interval forecasts, International Economic Review 39(4).
 - Engle R., Manganelli S. (2004), CAViaR: conditional autoregressive value at risk by regression quantiles, Journal

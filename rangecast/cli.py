@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from . import calibrate, data, evaluate, features, llm, news, predict, report, text, textevaluate
+from . import calibrate, data, econ, evaluate, experiments, features, llm, news, predict, report, text, textevaluate
 from .textmodel import TextAdjuster
 
 
@@ -33,10 +33,10 @@ def cmd_evaluate(args) -> None:
     quality.to_csv(out / "data_quality.csv", index=False)
     pred = evaluate.walk_forward(feat, args.first_test_year, args.step, tuple(args.models), log=_log)
     pred.to_csv(out / "predictions.csv.gz", index=False)
-    _score(pred, list(args.models), out)
+    _score(pred, list(args.models), out, feat)
 
 
-def _score(pred: pd.DataFrame, models: list[str], out: Path) -> None:
+def _score(pred: pd.DataFrame, models: list[str], out: Path, feat: pd.DataFrame | None = None) -> None:
     """Recalibrates the event-aware models, then writes all scores, backtests and figures."""
     base = [m for m in calibrate.CALIBRATED if m in models]
     offsets = []
@@ -53,6 +53,13 @@ def _score(pred: pd.DataFrame, models: list[str], out: Path) -> None:
         calibrate.rejections(tests).to_csv(out / "calibration_rejections.csv", index=False)
         calibrate.sensitivity(pred, base[0]).to_csv(out / "calibration_sensitivity.csv", index=False)
         report.plot_market_coverage(pred, base[0], out / "coverage_by_market.png")
+    if feat is not None:
+        best = "ensemble" if "ensemble" in base else base[-1] if base else models[-1]
+        traders = [m for m in ("unscaled", "empirical") if m in models] + [m + calibrate.SUFFIX for m in base if m in ("har_quantile", best)]
+        risk = [m for m in ("unscaled", "empirical") if m in models] + [x for m in base if m in ("har_quantile", best) for x in (m, m + calibrate.SUFFIX)]
+        for name, table in econ.report(pred, feat, traders, risk).items():
+            table.to_csv(out / name, index=False)
+        _log("wrote the trading and risk-budget tables")
     evaluate.scores(pred, tuple(models)).to_csv(out / "scores.csv", index=False)
     evaluate.scores(pred, tuple(models), include_gaps=True).to_csv(out / "scores_including_gap_days.csv", index=False)
     evaluate.scores(pred, tuple(models), by="market").to_csv(out / "scores_by_market.csv", index=False)
@@ -72,7 +79,18 @@ def cmd_calibrate(args) -> None:
     out = Path(args.out)
     pred = pd.read_csv(out / "predictions.csv.gz", parse_dates=["date", "next_date"])
     models = [m for m in evaluate.MODELS if f"{m}:up:0.5" in pred.columns]
-    _score(pred, models, out)
+    feat, _ = _features(args)
+    _score(pred, models, out, feat)
+
+
+def cmd_experiments(args) -> None:
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    feat, _ = _features(args)
+    pred, table = experiments.run(feat, args.first_test_year, args.step, log=_log)
+    pred.to_csv(out / "experiments_predictions.csv.gz", index=False)
+    table.to_csv(out / "experiments.csv", index=False)
+    _log(f"wrote {out / 'experiments.csv'}")
 
 
 def cmd_predict(args) -> None:
@@ -240,6 +258,10 @@ def main(argv=None) -> None:
     p.add_argument("--model", default="har_quantile")
     p.add_argument("--calibrated", action="store_true", help="shift the quantiles by the per-market offsets stored by evaluate")
     p.set_defaults(func=cmd_predict)
+    p = sub.add_parser("experiments", help="candidate improvements of the price model in the same walk-forward")
+    p.add_argument("--first-test-year", type=int, default=2010)
+    p.add_argument("--step", type=int, default=2)
+    p.set_defaults(func=cmd_experiments)
     p = sub.add_parser("calibrate", help="recalibrate and rescore the stored walk-forward predictions")
     p.set_defaults(func=cmd_calibrate)
     args = parser.parse_args(argv)

@@ -11,6 +11,10 @@ TARGETS = ("up", "down")
 BASE = ["har_1", "har_5", "har_22", "regime", "ret", "gap", "up_today", "down_today", "close_location", "calendar_gap"]
 TABULAR = BASE + list(EVENTS)
 SEQUENCE = ["up_today", "down_today", "ret", "gap"]
+# candidate features tested in `rangecast experiments`; not used by the default models
+GAPS = ["gap_share", "cc_ratio", "one_sided_22"]
+TREND = ["trend_5", "trend_22"]
+EXTRA = GAPS + TREND
 PARKINSON = 1.0 / (4.0 * np.log(2.0))
 
 
@@ -31,6 +35,17 @@ def _market(df: pd.DataFrame, com: float, max_gap: float) -> pd.DataFrame:
     out["up_today"] = np.log(h / prev) / sigma
     out["down_today"] = np.log(prev / lo) / sigma
     out["close_location"] = (c - lo) / (h - lo) - 0.5
+    # share of the variance that happens between sessions, and how often a whole session stays on one side of the
+    # previous close (the market gaps and does not come back)
+    gap2 = pd.Series(np.log(o / prev) ** 2)
+    ret2 = pd.Series(np.log(c / prev) ** 2)
+    out["gap_share"] = 0.5 * np.log((gap2.ewm(com=com, min_periods=20).mean() + 1e-12) / var)
+    out["cc_ratio"] = 0.5 * np.log((ret2.ewm(com=com, min_periods=20).mean() + 1e-12) / var)
+    one_sided = pd.Series(((h < prev) | (lo > prev)).astype(float)).where(np.isfinite(prev))
+    out["one_sided_22"] = one_sided.rolling(22, min_periods=10).mean()
+    logc = pd.Series(np.log(c))
+    out["trend_5"] = (logc - logc.shift(5)) / (sigma * np.sqrt(5.0))
+    out["trend_22"] = (logc - logc.shift(22)) / (sigma * np.sqrt(22.0))
     nxt = df["date"].shift(-1)
     nxt.iloc[-1] = df["date"].iloc[-1] + pd.offsets.CustomBusinessDay(calendar=USFederalHolidayCalendar())
     out["calendar_gap"] = np.log((nxt - df["date"]).dt.days.clip(1, 10).fillna(1.0))
@@ -50,7 +65,7 @@ def _market(df: pd.DataFrame, com: float, max_gap: float) -> pd.DataFrame:
 def build(df: pd.DataFrame, com: float = 20.0, max_gap: float = 10.0) -> pd.DataFrame:
     parts = [_market(g, com, max_gap) for _, g in df.groupby("market", sort=True)]
     out = pd.concat(parts, ignore_index=True)
-    for col in TABULAR + ["up", "down"]:
+    for col in TABULAR + EXTRA + ["up", "down"]:
         out[col] = out[col].clip(-15.0, 15.0)
     return out
 

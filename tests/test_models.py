@@ -59,3 +59,41 @@ def test_newey_west_size():
     rng = np.random.default_rng(1)
     t = np.array([evaluate.newey_west_t(rng.normal(0, 1, 500)) for _ in range(400)])
     assert 0.02 < np.mean(np.abs(t) > 1.96) < 0.09
+
+
+def _with_extra(df):
+    rng = np.random.default_rng(3)
+    for col in features.EXTRA:
+        df[col] = rng.normal(0, 1, len(df))
+    return df
+
+
+def test_boosted_trees_learn_and_do_not_cross():
+    df = _with_extra(_panel(1500))
+    train, test = df.iloc[:2000], df.iloc[2000:]
+    gbm = models.BoostedQuantile(features.TABULAR + features.EXTRA, max_iter=100).fit(train).predict(test)
+    assert np.all(np.diff(gbm["up"], axis=1) >= 0)
+    y = test["up"].to_numpy()
+    emp = models.Empirical().fit(train).predict(test)
+    assert models.pinball(y, gbm["up"]).mean() < models.pinball(y, emp["up"]).mean()
+
+
+def test_market_intercepts_pick_up_a_level_difference():
+    df = _panel(1500)
+    df.loc[df.market == "B", "up"] += 1.0
+    train, test = df[df.date < "2008-06-01"], df[df.date >= "2008-06-01"]
+    pooled = models.HarQuantile().fit(train).predict(test)
+    split = models.HarQuantile(market_effects=True).fit(train).predict(test)
+    y = test["up"].to_numpy()
+    assert models.pinball(y, split["up"]).mean() < models.pinball(y, pooled["up"]).mean()
+
+
+def test_ensemble_is_the_sorted_average_of_its_members():
+    df = _with_extra(_panel(1500))
+    train, test = df.iloc[:2000], df.iloc[2000:2100]
+    ens = models.Ensemble()
+    ens.members[1] = models.TorchModel(kind="mlp", epochs=5, seeds=(0,))
+    ens.members[2] = models.BoostedQuantile(features.TABULAR + features.EXTRA, max_iter=30)
+    pred = ens.fit(train, df).predict(test, df)
+    parts = [ens.members[0].predict(test), ens.members[1].predict(test, df), ens.members[2].predict(test)]
+    np.testing.assert_allclose(pred["down"], np.sort(np.mean([p["down"] for p in parts], axis=0), axis=1), rtol=1e-6)

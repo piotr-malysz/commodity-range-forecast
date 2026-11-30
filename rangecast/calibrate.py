@@ -20,7 +20,7 @@ from scipy import stats
 
 from .features import TARGETS, TAUS
 
-CALIBRATED = ("har_quantile", "torch_mlp", "torch_gru")
+CALIBRATED = ("har_quantile", "torch_mlp", "torch_gru", "gbm_quantile", "ensemble")
 GAMMAS = (0.0, 0.001, 0.0025, 0.005, 0.01, 0.02)
 DISCOUNT = 0.999
 SUFFIX = "_cal"

@@ -7,6 +7,7 @@ from .calendars import EVENTS
 from .calibrate import apply_offsets
 from .evaluate import make
 from .features import TAUS, usable
+from .models import Ensemble, TorchModel
 
 
 def forecast(feat: pd.DataFrame, model: str = "har_quantile", markets: list[str] | None = None, offsets: pd.DataFrame | None = None) -> pd.DataFrame:
@@ -19,7 +20,7 @@ def forecast(feat: pd.DataFrame, model: str = "har_quantile", markets: list[str]
     if markets:
         latest = latest[latest.market.isin(markets)]
     m = make(model)
-    pred = m.fit(train, feat).predict(latest, feat) if model.startswith("torch") else m.fit(train).predict(latest)
+    pred = m.fit(train, feat).predict(latest, feat) if isinstance(m, (TorchModel, Ensemble)) else m.fit(train).predict(latest)
     calibrated = set()
     if offsets is not None:
         pred = apply_offsets(pred, latest["market"].tolist(), offsets, model)

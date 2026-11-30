@@ -6,10 +6,11 @@ import numpy as np
 import pandas as pd
 
 from .calendars import EVENTS
-from .features import BASE, TARGETS, TAUS, usable
-from .models import Empirical, HarQuantile, TorchModel, Unscaled, pinball
+from .features import BASE, EXTRA, TABULAR, TARGETS, TAUS, usable
+from .models import BoostedQuantile, Empirical, Ensemble, HarQuantile, TorchModel, Unscaled, pinball
 
-MODELS = ("unscaled", "empirical", "har_quantile_base", "har_quantile", "torch_mlp_base", "torch_mlp", "torch_gru")
+MODELS = ("unscaled", "empirical", "har_quantile_base", "har_quantile", "torch_mlp_base", "torch_mlp", "torch_gru", "gbm_quantile", "ensemble")
+ENSEMBLE = ("har_quantile", "torch_mlp", "gbm_quantile")
 
 
 def make(name: str):
@@ -21,20 +22,26 @@ def make(name: str):
         return HarQuantile()
     if name == "har_quantile_base":
         return HarQuantile(BASE)
+    if name == "gbm_quantile":
+        return BoostedQuantile(TABULAR + EXTRA)
+    if name == "ensemble":
+        return Ensemble()
     kind = name.split("_")[1]
     if name.endswith("_base"):
         return TorchModel(kind=kind, columns=list(BASE))
     return TorchModel(kind=kind)
 
 
-def _fit_predict(name: str, train: pd.DataFrame, test: pd.DataFrame, feat: pd.DataFrame) -> dict:
-    model = make(name)
-    if name.startswith("torch"):
+def _fit_predict(name: str, train: pd.DataFrame, test: pd.DataFrame, feat: pd.DataFrame, factories: dict | None = None) -> dict:
+    model = factories[name]() if factories and name in factories else make(name)
+    if isinstance(model, (TorchModel, Ensemble)):
         return model.fit(train, feat).predict(test, feat)
     return model.fit(train).predict(test)
 
 
-def walk_forward(feat: pd.DataFrame, first_test_year: int = 2010, step: int = 2, models=MODELS, min_train_years: int = 5, log=print) -> pd.DataFrame:
+def walk_forward(feat: pd.DataFrame, first_test_year: int = 2010, step: int = 2, models=MODELS, min_train_years: int = 5, log=print, factories: dict | None = None) -> pd.DataFrame:
+    """Refits every model every `step` years on all earlier data and forecasts the next block. `factories` maps extra
+    model names to constructors (used by the experiments)."""
     data = feat[usable(feat)]
     scored = feat[usable(feat, drop_gaps=False)]
     last = int(data["next_date"].dt.year.max())
@@ -48,7 +55,11 @@ def walk_forward(feat: pd.DataFrame, first_test_year: int = 2010, step: int = 2,
         block = test[["market", "date", "next_date", "close", "sigma", "next_high", "next_low", "roll_or_error", *TARGETS, *EVENTS]].copy()
         for name in models:
             t0 = time.time()
-            pred = _fit_predict(name, train, test, feat)
+            if name == "ensemble" and all(m in models for m in ENSEMBLE):
+                # the members were fitted on the same block already: average their quantiles
+                pred = {t: np.sort(np.mean([block[[f"{m}:{t}:{tau}" for tau in TAUS]].to_numpy(float) for m in ENSEMBLE], axis=0), axis=1) for t in TARGETS}
+            else:
+                pred = _fit_predict(name, train, test, feat, factories)
             for t in TARGETS:
                 for k, tau in enumerate(TAUS):
                     block[f"{name}:{t}:{tau}"] = pred[t][:, k]

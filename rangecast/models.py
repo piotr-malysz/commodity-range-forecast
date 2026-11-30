@@ -9,7 +9,7 @@ import statsmodels.api as sm
 import torch
 from torch import nn
 
-from .features import SEQUENCE, TABULAR, TARGETS, TAUS, sequences
+from .features import EXTRA, SEQUENCE, TABULAR, TARGETS, TAUS, sequences
 
 N_TAU = len(TAUS)
 
@@ -46,11 +46,21 @@ class Unscaled:
 class HarQuantile:
     name = "har_quantile"
 
-    def __init__(self, columns: list[str] | None = None):
+    def __init__(self, columns: list[str] | None = None, market_effects: bool = False):
         self.columns = list(columns or TABULAR)
+        self.market_effects = market_effects
+
+    def _X(self, df: pd.DataFrame) -> np.ndarray:
+        X = df[self.columns].to_numpy(float)
+        if self.market_effects:
+            # one intercept per market (the first market is the base); unknown markets get the base intercept
+            dummies = [(df["market"].to_numpy() == m).astype(float) for m in self.markets[1:]]
+            X = np.column_stack([X, *dummies]) if dummies else X
+        return sm.add_constant(X, has_constant="add")
 
     def fit(self, train: pd.DataFrame):
-        X = sm.add_constant(train[self.columns].to_numpy(float), has_constant="add")
+        self.markets = sorted(train["market"].unique())
+        X = self._X(train)
         self.coef = {}
         for t in TARGETS:
             y = train[t].to_numpy(float)
@@ -63,8 +73,36 @@ class HarQuantile:
         return self
 
     def predict(self, df: pd.DataFrame) -> dict:
-        X = sm.add_constant(df[self.columns].to_numpy(float), has_constant="add")
+        X = self._X(df)
         return {t: np.sort(X @ self.coef[t], axis=1) for t in TARGETS}
+
+
+class BoostedQuantile:
+    """Gradient-boosted trees with the pinball loss, one model per target and quantile (scikit-learn), with the
+    market as a categorical feature. Quantiles are sorted after prediction."""
+
+    name = "gbm_quantile"
+
+    def __init__(self, columns: list[str] | None = None, max_iter: int = 300, learning_rate: float = 0.05, max_leaf_nodes: int = 15, min_samples_leaf: int = 200):
+        self.columns = list(columns or TABULAR)
+        self.params = dict(max_iter=max_iter, learning_rate=learning_rate, max_leaf_nodes=max_leaf_nodes, min_samples_leaf=min_samples_leaf, l2_regularization=1.0, early_stopping=True, validation_fraction=0.15, random_state=0)
+
+    def _X(self, df: pd.DataFrame) -> np.ndarray:
+        code = df["market"].map(self.markets).fillna(-1).to_numpy(float)
+        return np.column_stack([df[self.columns].to_numpy(float), code])
+
+    def fit(self, train: pd.DataFrame):
+        from sklearn.ensemble import HistGradientBoostingRegressor
+
+        self.markets = {m: i for i, m in enumerate(sorted(train["market"].unique()))}
+        X = self._X(train)
+        cat = [False] * len(self.columns) + [True]
+        self.models = {t: [HistGradientBoostingRegressor(loss="quantile", quantile=tau, categorical_features=cat, **self.params).fit(X, train[t].to_numpy(float)) for tau in TAUS] for t in TARGETS}
+        return self
+
+    def predict(self, df: pd.DataFrame) -> dict:
+        X = self._X(df)
+        return {t: np.sort(np.column_stack([m.predict(X) for m in self.models[t]]), axis=1) for t in TARGETS}
 
 
 class QuantileHead(nn.Module):
@@ -176,3 +214,23 @@ class TorchModel:
 def _loss(pred, y, taus):
     diff = y[:, :, None] - pred
     return torch.maximum(taus * diff, (taus - 1.0) * diff).mean()
+
+
+class Ensemble:
+    """Equal-weight average of the quantiles of the HAR regression, the MLP and the boosted trees (on all features),
+    all with event flags. Averaging quantiles of calibrated forecasts keeps them calibrated and lowers the loss when
+    the members make different errors."""
+
+    name = "ensemble"
+
+    def __init__(self):
+        self.members = [HarQuantile(), TorchModel(kind="mlp"), BoostedQuantile(TABULAR + EXTRA)]
+
+    def fit(self, train: pd.DataFrame, feat: pd.DataFrame):
+        for m in self.members:
+            m.fit(train, feat) if isinstance(m, TorchModel) else m.fit(train)
+        return self
+
+    def predict(self, df: pd.DataFrame, feat: pd.DataFrame) -> dict:
+        preds = [m.predict(df, feat) if isinstance(m, TorchModel) else m.predict(df) for m in self.members]
+        return {t: np.sort(np.mean([p[t] for p in preds], axis=0), axis=1) for t in TARGETS}
