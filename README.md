@@ -25,7 +25,11 @@ recalibrated online per market, beats a volatility-scaled benchmark by 2.3-2.9% 
 hold 89.5-91.4% of outcomes in every market. Sized on its 95% quantile, a position breaches its intraday risk budget
 on 4.1-5.6% of days in every market, against 0.2-12% with a fixed percentage stop. As a trading signal the band is
 worth nothing on its own: resting limit orders at the forecast quantiles fill exactly as often as forecast but lose
-money, because commodity sessions that reach one edge of the band tend to keep going. Headlines known at the close do not improve tomorrow's forecast: markets have already priced them.
+money, because commodity sessions that reach one edge of the band tend to keep going. Read as a Wöhler curve, the
+model gives the chance that a level is reached within 1, 5 or 10 sessions, and beats the volatility-scaled shape for
+about two weeks ahead. Commodities do not fatigue: the chance of a large move is highest right after one and then
+decays, like aftershocks, and neither accumulated damage nor repeated tests of a level make the next break more
+likely. Headlines known at the close do not improve tomorrow's forecast: markets have already priced them.
 Headlines published overnight, before the next session opens, do, but only because many of them report the
 overnight price move itself ("oil rises in Asian trade"). A small transformer distilled from an LLM tags every
 headline; its daily tags improve the range forecast by 1.0% (Diebold-Mariano t = 3.3) and predict the direction of
@@ -335,6 +339,73 @@ errors. All four bands and both rules are in `results/econ_bands.csv`, sub-perio
 The value of the forecast is in sizing and planning, where it has to be right in every market and on every day, not
 in a directional bet.
 
+### Beyond tomorrow: the Wöhler curve as a forecast
+
+In fatigue testing the Wöhler (S-N) curve gives the number of load cycles N a part survives at stress amplitude S.
+Read on prices, S is the distance to a level and N the number of sessions until the price first trades there; a
+Brownian motion gives N proportional to S². A desk asks the conditional version of that question every day: how
+likely is a take-profit or a stop at this price to be hit within the next week? `rangecast/horizons.py` forecasts
+the highest high and the lowest low of the next H sessions, in units of `sigma_t * sqrt(H)`, so its quantiles are
+touch probabilities: P(the price trades at C·e^x within H sessions) = 1 - F(x). Walk-forward as above, with an
+H-session purge before each block; windows that contain a flagged gap are dropped.
+
+| sessions | Brownian maximum vs volatility-scaled | t | HAR vs volatility-scaled | t | 90% coverage, high / low (HAR) |
+|---|---|---|---|---|---|
+| 1 | -1.13% | -12.8 | **+1.91%** | 8.6 | 90.5% / 89.7% |
+| 5 | -0.35% | -5.9 | **+1.01%** | 3.3 | 90.4% / 89.2% |
+| 10 | -0.39% | -4.6 | **+0.85%** | 2.0 | 89.8% / 88.2% |
+| 21 | -0.39% | -2.5 | +0.48% | 0.8 | 89.6% / 88.6% |
+
+The Brownian model uses the textbook shape of the maximum of a Brownian motion with one fitted scale; the
+volatility-scaled benchmark uses the empirical shape; the HAR model conditions on the state of the market.
+
+- **The textbook S-N shape is wrong at every horizon**, but less so the longer the horizon: its 90% interval holds
+  80-82% of outcomes over one session and 84-89% over 5 to 21. Over a few weeks the touch distribution is close to
+  that of a diffusion with the right volatility.
+- **Today's state matters for about two weeks.** The HAR model beats the volatility-scaled shape by 1.9% for the next
+  session, 1.0% for the next week and 0.85% for two weeks; at a month the gain (0.5%) is no longer significant.
+- **Touch probabilities are reliable downward, slightly too high upward.** For a level one `sigma*sqrt(H)` below the
+  close the forecast and realized touch rates are 31.8% / 30.5% (1 session), 33.3% / 32.0% (5) and 33.0% / 33.0%
+  (10). For a level above they are 31.6% / 30.0%, 35.0% / 31.3% and 36.2% / 31.7%: over a week or two the model
+  expects rallies to reach the level 3 to 5 points more often than they do (`results/horizons_reliability.csv`).
+
+`rangecast touch CL 85 78` prints the probability that crude trades at 85 and at 78 within 1, 5 and 10 sessions
+from the last close in the data.
+
+### Fatigue or aftershocks?
+
+If commodity prices behaved like a material under cyclic load, three things would hold: the S-N curve would differ
+from that of a diffusion, damage accumulated from past swings (Miner's rule) would raise the chance of a large move,
+and a price level tested several times would give way more easily. `rangecast fatigue` tests all three on the six
+markets. A failure is a session whose high or low lies more than 3 sigma from the previous close; damage is the sum
+of (range/sigma)^m over swings above an endurance limit of 1 sigma, counted by the rainflow method (ASTM E1049).
+
+![Chance of a failure by sessions since the last one](results/fatigue_hazard.png)
+
+- **The chance of a failure is highest right after one, and then decays.** The session right after a failure is
+  another failure 11.3% of the time, against 3.1% for all sessions; the second and third sessions after it 6.7% and
+  5.9%; from the fourth on the rate is back near the base. The pattern holds in calm, middle and turbulent markets alike. This is the
+  Omori law of aftershocks, the opposite of fatigue, and it matches the self-exciting jumps found in
+  [commodity-aftershocks](https://github.com/N4dd0d/commodity-aftershocks).
+- **Accumulated damage does not predict failures.** In a walk-forward logit on the volatility features, the
+  sessions since the last failure and the Miner damage since then (m = 2 or 3) all get negative coefficients and add
+  0.10-0.17% to the log loss, not significantly (t from 0.7 to 1.1, 688 failures). The volatility features already
+  carry the aftershock: yesterday's range is large after a failure.
+- **Miner damage adds nothing to the range forecast.** Damage over the last 60 closes, with m = 1, 2 or 3, changes the
+  loss of the HAR model by -0.01% to -0.03% (t between -0.7 and -0.2). It is another volatility measure.
+- **Tested levels hold slightly more often, not less.** Among 20-session highs and lows 0.3 to 1.5 sigma away, the
+  next session goes through 39.5% of those never tested, 36.3% after one test, 33.2% after two and 32.4% after three
+  (Chung and Bellotti 2021 find the same bounce effect). The pattern comes from distance, age and volatility: added
+  to them, the number of tests does not improve the forecast (-0.03%, t = -1.8).
+- **The S-N curve is that of the same bars in random order.** For rallies the exponent is m = 1.74 [1.64; 1.87]
+  against 1.74 for the bars drawn independently and 1.79 for a Brownian motion with the same daily variance (below 2
+  because lives are counted in whole sessions). Large falls take longer: m = 1.99 [1.79; 2.30], and a fall of 8
+  sigma takes a median of 190 sessions against 131 and 113 in the benchmarks. The benchmarks have no drift, while
+  these markets rose over the sample (gold by 7.3% a year, crude and heating oil by about 4%) and unadjusted
+  front-month series add roll gaps, so falls are slower. Drift, not fatigue.
+
+Nothing in the data behaves like a fatigued material: large moves cluster and then fade.
+
 The full tables, including results by market and every tail backtest, are in `results/`.
 
 ## News model
@@ -523,6 +594,9 @@ rangecast --csv my_wheat.csv --csv-market ZW predict ZW
 rangecast evaluate                                # walk-forward 2010-2026, about 10 minutes on 2 CPU cores
 rangecast calibrate                               # recalibration, tail backtests, trading and risk tables from stored predictions
 rangecast experiments                             # the candidate improvements in the same walk-forward, about 10 minutes
+rangecast horizons                                # range of the next 1, 5 and 10 sessions, about 3 minutes
+rangecast touch CL 85 78                          # chance that crude trades at 85 and 78 within 1, 5 and 10 sessions
+rangecast fatigue                                 # S-N curve, failure hazard, Miner damage, tested levels, about 5 minutes
 git clone https://github.com/mike0sv/Reuters-full-data-set reuters   # 2.3 GB, then: git -C reuters checkout f364f74
 rangecast news-build --reuters-dir reuters        # filters 142,606 commodity headlines into data/, about 3 minutes
 rangecast text-evaluate --text reuters            # news known at the close, about 10 minutes
@@ -579,6 +653,9 @@ archive is cloned once with git, which verifies it against the pinned commit.
   vectors, TF-IDF and word counts.
 - OPEC statements and EIA commentary would be close to oil prices, but no archive of them with timestamps is openly
   available in a form that can be downloaded and verified.
+- The multi-session targets come from unadjusted front-month series for the energy markets, so a 10- or 21-session
+  window often contains a roll; days with gaps above 10 sigma are dropped, smaller roll gaps are not. Touch
+  probabilities are not recalibrated online, because their outcomes are known only H sessions later.
 - The trading test uses daily bars, one tick of cost and fills at the limit or the open. Queue position, partial
   fills and the bid-ask spread of each market are not modelled, and a resting limit can be filled less often than a
   trade one tick through it suggests.
@@ -626,6 +703,13 @@ archive is cloned once with git, which verifies it against the pinned commit.
   and low prices, Journal of Banking and Finance 37(12).
 - Friedman J. (2001), Greedy function approximation: a gradient boosting machine, Annals of Statistics 29(5).
 - Timmermann A. (2006), Forecast combinations, Handbook of Economic Forecasting 1.
+- Basquin O. (1910), The exponential law of endurance tests, Proceedings of the ASTM 10.
+- Miner M. (1945), Cumulative damage in fatigue, Journal of Applied Mechanics 12.
+- ASTM E1049-85 (2017), Standard practices for cycle counting in fatigue analysis.
+- Utsu T., Ogata Y., Matsu'ura R. (1995), The centenary of the Omori formula for a decay law of aftershock
+  activity, Journal of Physics of the Earth 43.
+- Chung K., Bellotti A. (2021), Evidence and behaviour of support and resistance levels in financial time series,
+  arXiv 2101.07410.
 - Kupiec P. (1995), Techniques for verifying the accuracy of risk measurement models, Journal of Derivatives 3(2).
 - Christoffersen P. (1998), Evaluating interval forecasts, International Economic Review 39(4).
 - Engle R., Manganelli S. (2004), CAViaR: conditional autoregressive value at risk by regression quantiles, Journal

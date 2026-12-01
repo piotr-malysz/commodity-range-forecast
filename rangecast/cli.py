@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from . import calibrate, data, econ, evaluate, experiments, features, llm, news, predict, report, text, textevaluate
+from . import calibrate, data, econ, evaluate, experiments, fatigue, features, horizons, llm, news, predict, report, text, textevaluate
 from .textmodel import TextAdjuster
 
 
@@ -91,6 +91,56 @@ def cmd_experiments(args) -> None:
     pred.to_csv(out / "experiments_predictions.csv.gz", index=False)
     table.to_csv(out / "experiments.csv", index=False)
     _log(f"wrote {out / 'experiments.csv'}")
+
+
+def cmd_horizons(args) -> None:
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    feat, _ = _features(args)
+    scores, rel = [], []
+    for H in args.horizons:
+        pred = horizons.walk_forward(feat, H, args.first_test_year, args.step, log=_log)
+        scores.append(horizons.scores(pred))
+        rel.append(horizons.reliability(pred))
+    pd.concat(scores, ignore_index=True).to_csv(out / "horizons_scores.csv", index=False)
+    pd.concat(rel, ignore_index=True).to_csv(out / "horizons_reliability.csv", index=False)
+    report.write_summary(out)
+    _log(f"wrote {out / 'horizons_scores.csv'}")
+
+
+def cmd_touch(args) -> None:
+    feat, _ = _features(args)
+    table = horizons.live(feat, args.market, args.levels, tuple(args.horizons))
+    wide = table.pivot_table(index="level", columns="sessions", values="p_touch").rename(columns=lambda h: f"within {h}")
+    low, high = 1 - horizons.TAUS[-1], 1 - horizons.TAUS[0]
+    shown = wide.apply(lambda col: col.map(lambda p: f"<= {low:.2f}" if p <= low + 1e-9 else f">= {high:.2f}" if p >= high - 1e-9 else f"{p:.2f}"))
+    close = table["close"].iloc[0]
+    print(f"{args.market}: close {close:g} on {table['last_date'].iloc[0]}; probability of trading at each level within N sessions")
+    print(shown.to_string())
+
+
+def cmd_fatigue(args) -> None:
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    feat, _ = _features(args)
+    medians, slopes = fatigue.sn_summary(fatigue.sn_curve(feat))
+    medians.to_csv(out / "fatigue_sn_medians.csv", index=False)
+    slopes.to_csv(out / "fatigue_sn_slopes.csv", index=False)
+    _log("S-N curve done")
+    f = fatigue.failures(feat)
+    table = fatigue.hazard_table(f)
+    table.to_csv(out / "fatigue_hazard.csv", index=False)
+    base_rate = float(f.loc[np.isfinite(f["sessions_since_failure"]) & ~f["roll_or_error"].astype(bool), "failure_next"].mean())
+    fatigue.plot_hazard(table, base_rate, out / "fatigue_hazard.png")
+    fatigue.hazard_test(f).to_csv(out / "fatigue_hazard_test.csv", index=False)
+    _log("hazard done")
+    raw, gains = fatigue.level_tests(feat)
+    raw.to_csv(out / "fatigue_levels_raw.csv", index=False)
+    gains.to_csv(out / "fatigue_levels_test.csv", index=False)
+    _log("tested levels done")
+    fatigue.damage_in_range_model(feat).to_csv(out / "fatigue_damage.csv", index=False)
+    report.write_summary(out)
+    _log(f"wrote the fatigue tables to {out}")
 
 
 def cmd_predict(args) -> None:
@@ -258,6 +308,18 @@ def main(argv=None) -> None:
     p.add_argument("--model", default="har_quantile")
     p.add_argument("--calibrated", action="store_true", help="shift the quantiles by the per-market offsets stored by evaluate")
     p.set_defaults(func=cmd_predict)
+    p = sub.add_parser("horizons", help="range of the next 1, 5 and 10 sessions: walk-forward scores and touch reliability")
+    p.add_argument("--horizons", type=int, nargs="+", default=list(horizons.HORIZONS))
+    p.add_argument("--first-test-year", type=int, default=2010)
+    p.add_argument("--step", type=int, default=2)
+    p.set_defaults(func=cmd_horizons)
+    p = sub.add_parser("touch", help="probability that a market touches price levels within 1, 5 and 10 sessions")
+    p.add_argument("market")
+    p.add_argument("levels", type=float, nargs="+")
+    p.add_argument("--horizons", type=int, nargs="+", default=list(horizons.HORIZONS))
+    p.set_defaults(func=cmd_touch)
+    p = sub.add_parser("fatigue", help="tests of the materials-fatigue analogy: S-N curve, hazard, Miner damage, tested levels")
+    p.set_defaults(func=cmd_fatigue)
     p = sub.add_parser("experiments", help="candidate improvements of the price model in the same walk-forward")
     p.add_argument("--first-test-year", type=int, default=2010)
     p.add_argument("--step", type=int, default=2)

@@ -460,6 +460,105 @@
 | avg_har_mlp_gbm_har_features | average of HAR, MLP and trees on the HAR features only | 0.4460 | 6.4751 | 0.3243 | 0.8950 | 0.9299 | 0.5497 | 6.3951 | 0.4336 | 6.8242 | 0.3240 | 0.8953 | 0.9140 |
 | ensemble | average of HAR, MLP and trees on all features (the ensemble of the main results) | 0.6126 | 8.9073 | 0.3238 | 0.8923 | 0.9272 | 0.6773 | 7.7854 | 0.5613 | 8.4656 | 0.3236 | 0.8947 | 0.9137 |
 
+## Range of the next H sessions
+
+| H | model | pinball_pct | gain_vs_empirical_pct | t_vs_empirical | coverage_90_up | coverage_90_down |
+|---|---|---|---|---|---|---|
+| 1 | diffusion | 0.3358 | -1.1324 | -12.7961 | 0.8223 | 0.7998 |
+| 1 | empirical | 0.3320 | 0.0000 | nan | 0.9045 | 0.9007 |
+| 1 | har | 0.3257 | 1.9079 | 8.6086 | 0.9046 | 0.8974 |
+| 5 | diffusion | 0.6851 | -0.3527 | -5.8543 | 0.8757 | 0.8452 |
+| 5 | empirical | 0.6827 | 0.0000 | nan | 0.9034 | 0.8934 |
+| 5 | har | 0.6758 | 1.0137 | 3.3323 | 0.9035 | 0.8924 |
+| 10 | diffusion | 0.9683 | -0.3906 | -4.5510 | 0.8829 | 0.8425 |
+| 10 | empirical | 0.9645 | 0.0000 | nan | 0.8992 | 0.8869 |
+| 10 | har | 0.9563 | 0.8462 | 1.9995 | 0.8984 | 0.8820 |
+
+## Touch probabilities: forecast and realized
+
+| H | model | level | forecast | realized |
+|---|---|---|---|---|
+| 1 | har | 0.5 sigma sqrt(H) above | 0.5904 | 0.5919 |
+| 1 | har | 1 sigma sqrt(H) above | 0.3165 | 0.2996 |
+| 1 | har | 1.5 sigma sqrt(H) above | 0.1551 | 0.1339 |
+| 1 | har | 2 sigma sqrt(H) above | 0.0696 | 0.0576 |
+| 1 | har | 0.5 sigma sqrt(H) below | 0.5816 | 0.5768 |
+| 1 | har | 1 sigma sqrt(H) below | 0.3180 | 0.3052 |
+| 1 | har | 1.5 sigma sqrt(H) below | 0.1620 | 0.1520 |
+| 1 | har | 2 sigma sqrt(H) below | 0.0780 | 0.0739 |
+| 5 | har | 0.5 sigma sqrt(H) above | 0.6360 | 0.6149 |
+| 5 | har | 1 sigma sqrt(H) above | 0.3498 | 0.3132 |
+| 5 | har | 1.5 sigma sqrt(H) above | 0.1611 | 0.1312 |
+| 5 | har | 2 sigma sqrt(H) above | 0.0651 | 0.0532 |
+| 5 | har | 0.5 sigma sqrt(H) below | 0.5993 | 0.5979 |
+| 5 | har | 1 sigma sqrt(H) below | 0.3325 | 0.3199 |
+| 5 | har | 1.5 sigma sqrt(H) below | 0.1688 | 0.1622 |
+| 5 | har | 2 sigma sqrt(H) below | 0.0760 | 0.0779 |
+| 10 | har | 0.5 sigma sqrt(H) above | 0.6525 | 0.6175 |
+| 10 | har | 1 sigma sqrt(H) above | 0.3619 | 0.3165 |
+| 10 | har | 1.5 sigma sqrt(H) above | 0.1657 | 0.1378 |
+| 10 | har | 2 sigma sqrt(H) above | 0.0669 | 0.0576 |
+| 10 | har | 0.5 sigma sqrt(H) below | 0.6045 | 0.5945 |
+| 10 | har | 1 sigma sqrt(H) below | 0.3304 | 0.3302 |
+| 10 | har | 1.5 sigma sqrt(H) below | 0.1638 | 0.1722 |
+| 10 | har | 2 sigma sqrt(H) below | 0.0761 | 0.0879 |
+
+## S-N curve exponents
+
+| side | kind | m | m_low | m_high |
+|---|---|---|---|---|
+| up | data | 1.7436 | 1.6364 | 1.8674 |
+| up | independent bars | 1.7425 | nan | nan |
+| up | Brownian motion | 1.7875 | nan | nan |
+| down | data | 1.9930 | 1.7869 | 2.2955 |
+| down | independent bars | 1.8457 | nan | nan |
+| down | Brownian motion | 1.7901 | nan | nan |
+
+## Hazard of a failure by sessions since the last one
+
+| since | hazard | sessions | hazard_low_vol | hazard_mid_vol | hazard_high_vol |
+|---|---|---|---|---|---|
+| 0 | 0.1130 | 1071 | 0.0843 | 0.1319 | 0.1117 |
+| 1 | 0.0674 | 950 | 0.0419 | 0.0688 | 0.0803 |
+| 2 | 0.0587 | 886 | 0.0492 | 0.0517 | 0.0695 |
+| 3-5 | 0.0295 | 2408 | 0.0261 | 0.0256 | 0.0337 |
+| 6-10 | 0.0300 | 3602 | 0.0254 | 0.0285 | 0.0319 |
+| 11-20 | 0.0319 | 5699 | 0.0369 | 0.0235 | 0.0343 |
+| 21-60 | 0.0234 | 12158 | 0.0202 | 0.0275 | 0.0247 |
+| 61-250 | 0.0246 | 7429 | 0.0213 | 0.0251 | 0.0323 |
+
+## Does fatigue predict failures?
+
+| features_added | logloss_gain_pct | t | coef_log_age | events | obs | coef_damage_m2 | coef_damage_m3 |
+|---|---|---|---|---|---|---|---|
+| sessions since failure | 0.1746 | 1.0760 | -0.1571 | 688 | 22162 | nan | nan |
+| Miner damage m=2 | 0.1191 | 0.7901 | nan | 688 | 22162 | -0.1405 | nan |
+| Miner damage m=3 | 0.0969 | 0.6546 | nan | 688 | 22162 | nan | -0.1348 |
+
+## Break rate of recent highs and lows by number of tests
+
+| tests | break_rate | levels |
+|---|---|---|
+| 0 | 0.3950 | 10114 |
+| 1 | 0.3630 | 3102 |
+| 2 | 0.3321 | 801 |
+| 3 | 0.3237 | 207 |
+| 4+ | 0.3922 | 51 |
+
+## Do tests predict breaks?
+
+| features_added | logloss_gain_pct | t | coef_tests | coef_log_tests | events | obs |
+|---|---|---|---|---|---|---|
+| tests | -0.0320 | -1.7853 | -0.0817 | 0.0924 | 5900 | 44306 |
+
+## Miner damage in the range model
+
+| model | gain_vs_HAR_pct | t | corr_with_har_22 |
+|---|---|---|---|
+| HAR + Miner damage m=1 | -0.0063 | -0.2203 | -0.3576 |
+| HAR + Miner damage m=2 | -0.0323 | -0.6940 | -0.2098 |
+| HAR + Miner damage m=3 | -0.0259 | -0.5335 | -0.1174 |
+
 ## Intraday risk budget
 
 | model | direction | breach_rate | breach_min_market | breach_max_market | mean_exposure | median_exposure |
