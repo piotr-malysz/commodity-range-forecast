@@ -6,6 +6,21 @@ below 83.54 with 90% probability and above 81.69 with 90% probability", instead 
 read Reuters commodity headlines, MarketWatch gold headlines and FOMC statements and minutes, and adjust that
 forecast and the probability that the price rises.
 
+**What a portfolio manager gets**
+
+- **Stops and position sizes that are right in every market.** Sized on the model's 95% quantile, a position breaches
+  its intraday risk budget on 4.1-5.6% of days in each of the six markets; a fixed percentage stop breaches on 0.2%
+  of days in gold and 12% in natural gas.
+- **The chance that a price trades within the next 1, 5 or 10 sessions** (`rangecast touch CL 85 78`), for
+  take-profits, stops and resting orders. It beats plain volatility scaling for about two weeks ahead.
+- **A warning after a large move.** After a session that moves more than 3 sigma, the next one does the same 11.3% of
+  the time against 3.1% on average; the risk is back to normal from the fourth session.
+- **Not a trading signal.** Resting limit orders at the forecast band fill as often as forecast but lose money, and
+  the reverse rule with stops earned only in 2010-2016. The value is in sizing and planning.
+
+The evidence for each point is below. The data are six futures from free daily bars, the energy markets until June
+2024, so this shows the method rather than a production feed.
+
 The project started as an idea for a language model that, given a commodity and a price, would name the probable
 high. A language model is the wrong tool for the numbers: it reads them as text fragments, needs far more data than
 exists, and returns a single guess without its uncertainty. The task is conditional distribution forecasting, so the
