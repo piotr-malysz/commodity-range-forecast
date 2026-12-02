@@ -477,7 +477,7 @@ of (range/sigma)^m over swings above an endurance limit of 1 sigma, counted by t
   another failure 11.3% of the time, against 3.1% for all sessions; the second and third sessions after it 6.7% and
   5.9%; from the fourth on the rate is back near the base. The pattern holds in calm, middle and turbulent markets alike. This is the
   Omori law of aftershocks, the opposite of fatigue, and it matches the self-exciting jumps found in
-  [commodity-aftershocks](https://github.com/N4dd0d/commodity-aftershocks).
+  [commodity-aftershocks](https://github.com/piotr-malysz/commodity-aftershocks).
 - **Accumulated damage does not predict failures.** In a walk-forward logit on the volatility features, the
   sessions since the last failure and the Miner damage since then (m = 2 or 3) all get negative coefficients and add
   0.10-0.17% to the log loss, not significantly (t from 0.7 to 1.1, 688 failures). The volatility features already
