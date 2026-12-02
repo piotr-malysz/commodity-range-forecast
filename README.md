@@ -37,7 +37,9 @@ price forecast and tests honestly whether it adds anything.
 **Headline results.** The best price model, an average of a quantile regression, an MLP and gradient-boosted trees,
 recalibrated online per market, beats a volatility-scaled benchmark by 2.3-2.9% and the HAR quantile regression by
 0.7% (DM t = 7.8, better in every market), and the naive "high = close" by 40% in median error. Its 90% intervals
-hold 89.5-91.4% of outcomes in every market. Sized on its 95% quantile, a position breaches its intraday risk budget
+hold 89.5-91.4% of outcomes in every market. Pretrained time-series networks (Chronos-Bolt, Chronos-2, Kronos) lose to the HAR
+model as forecasters, zero-shot or fine-tuned; the volatility forecast of the smallest of them, Tiny Time Mixers,
+added as one more feature, improves the high by 0.5% (t = 3.9) and the ensemble by 0.25% (t = 5.2). Sized on its 95% quantile, a position breaches its intraday risk budget
 on 4.1-5.6% of days in every market, against 0.2-12% with a fixed percentage stop. As a trading signal the band is
 worth nothing on its own: resting limit orders at the forecast quantiles fill exactly as often as forecast but lose
 money, because commodity sessions that reach one edge of the band tend to keep going. Read as a Wöhler curve, the
@@ -300,6 +302,80 @@ together; the recalibrated column compares each recalibrated model with the reca
   before recalibration, slightly worse after it. The main results use the three-model ensemble because it has the
   lowest recalibrated loss, but the choice between the two is within noise.
 
+### Pretrained time-series networks
+
+The networks above learn from these six markets only, and the case against them is that 33,000 training days are
+too few. Time-series foundation models remove that objection: they are pretrained on billions of observations from
+other series and forecast a new one without training (zero-shot) or after light fine-tuning (LoRA, Hu et al. 2022).
+Three families are tested: Chronos and Chronos-2 (Ansari et al. 2024, 2025), Kronos, pretrained on price candles
+(Shi et al. 2026), and Tiny Time Mixers (Ekambaram et al. 2024). `rangecast foundation` tests them in two roles
+against the same HAR quantile regression.
+
+**As forecasters they lose to HAR.** Every tenth forecast day of the walk-forward (2,217 days; the networks are slow
+on a CPU):
+
+| model | use | skill vs HAR, high | DM t | skill, low | DM t | 90% coverage, high / low |
+|---|---|---|---|---|---|---|
+| ensemble (main results) | | 0.42% | 2.3 | 0.43% | 1.6 | 90.8% / 90.0% |
+| Chronos-Bolt small, 48M parameters | zero-shot, each target series | -3.35% | -5.0 | -2.56% | -3.5 | 79.4% / 80.0%\* |
+| Chronos-Bolt base, 205M | zero-shot | -3.70% | -5.3 | -2.98% | -4.3 | 77.3% / 76.9%\* |
+| Chronos-2, 120M | zero-shot | -3.27% | -4.2 | -1.06% | -1.5 | 90.2% / 90.4% |
+| Chronos-2 with covariates | up and down jointly; the day's return, gap, close location and range and the next session's events as covariates (context 256) | -15.6% | -9.9 | -18.1% | -13.4 | 64.8% / 63.2% |
+| Chronos-2, fine-tuned | LoRA, 300 steps per four-year block on the targets known before it | -2.16% | -4.1 | -1.05% | -1.6 | 90.2% / 90.2% |
+| Kronos small, 25M | pretrained on 12 billion candles from 45 exchanges; 20 sampled next candles | -43.9% | -11.8 | -46.6% | -11.9 | 63.0% / 57.7% |
+
+\* Chronos-Bolt is trained on the 10-90% quantiles and repeats them for 5% and 95%. On the 10-90% quantiles alone it
+is still 2.4% worse than HAR for the high and 1.0% for the low.
+
+- **The literature finds the same.** Nine zero-shot foundation models against eight econometric models for the
+  realized volatility of 50 assets: as a class they do not beat Log-HAR, only the smallest (Tiny Time Mixers) is
+  ahead, by 1-2%, and fine-tuning does not improve it (Brini 2026). On 5,000 Chinese stocks HAR ranks first or
+  second every year and zero-shot Kronos last, with 2.4-2.6 times its error (Zhong, Fu and Zhu 2026). Fine-tuning
+  makes TimesFM competitive with HAR (Goel et al. 2025); here it cuts the loss of Chronos-2 for the high by a
+  third, leaves the low unchanged and stays behind HAR for both.
+- **Networks that do beat HAR are trained on much more volatility data.** Christensen, Siggaard and Veliyev (2023)
+  and Zhang et al. (2024) find gains from networks on panels of stocks with intraday realized measures; with six
+  markets of daily bars the MLP and GRU above, and the pretrained networks here, do not get there.
+- **Covariates make Chronos-2 worse, not better.** With the day's price features it becomes overconfident: its 90%
+  intervals hold 65% of outcomes. An ablation on every 40th day puts the damage on those features: up and down
+  forecast jointly lose 4.2% and 4.6%, with the event flags 5.2% and 5.0%, with the day's features 9.5% and 13.4%.
+  The features a quantile regression turns into skill mean nothing to a network that has not learned what they
+  imply for tomorrow's range.
+- **Kronos reads candles but cannot resolve a daily range.** It standardises the last 512 sessions by their price
+  level and spread and quantises them into tokens; a single session's range is a small fraction of that spread, so
+  the sampled highs and lows come in coarse steps and the intervals are far too narrow.
+- **Averaging with the ensemble does not help.** Every network lowers the ensemble's skill for both the high and the
+  low when its quantiles are averaged in.
+
+**As a feature, one of them helps.** Tiny Time Mixers (TTM, 1M parameters, IBM granite-timeseries-ttm-r2, daily
+revision) forecasts the next session's log Parkinson variance from the last 512 sessions. The forecast enters the
+HAR quantile regression as one more column, in the full walk-forward (22,162 days, the same rows for every model):
+
+| model | reference | gain, high | DM t | gain, low | DM t |
+|---|---|---|---|---|---|
+| TTM forecast only | HAR lags (1, 5 and 22 days) only | 0.01% | 0.1 | -0.24% | -2.0 |
+| HAR lags + TTM | HAR lags only | 0.32% | 3.2 | 0.03% | 0.8 |
+| **HAR + events + TTM** | HAR quantile regression + events | **0.49%** | **3.9** | 0.06% | 1.5 |
+| HAR + events + 66- and 250-day mean range and a fast EWMA | HAR quantile regression + events | -0.03% | -0.6 | -0.16% | -2.0 |
+| HAR + events + those and TTM | HAR quantile regression + events | 0.45% | 3.6 | -0.15% | -1.5 |
+| **ensemble with HAR + TTM in place of HAR** | ensemble | **0.25%** | **5.2** | 0.02% | 1.1 |
+
+- **On its own TTM is as good as the HAR lags**, the Brini result for realized volatility. Its value is that it is
+  different: the regression uses both.
+- **The gain is not just longer memory.** Longer averages of the range add nothing, and TTM adds the same with them
+  in the model.
+- **For the high it holds everywhere:** in every market (0.17% for natural gas to 0.86% for crude oil, t from 1.4
+  to 3.4) and in both halves of the sample (0.17% in 2010-2017, 0.79% in 2018-2026). For the low it is zero.
+- **Trees gain less from it** (`--with-trees`). The same column in the boosted trees improves the high by 0.14%
+  (t = 2.5) and the low by 0.04% (t = 1.1). With TTM in both the HAR model and the trees, the ensemble is only 0.03%
+  better for the high than with TTM in HAR alone.
+- **Not in the main results.** TTM was the third way of using these networks and was tried after the forecasters
+  failed, so it is reported like the candidates in the previous table, and `predict` does not use it. The gain is
+  small, a quarter of a percent of the pinball loss of the high, but it is significant and consistent across
+  markets and periods, which makes it the first candidate for the next version of the model.
+
+Pretrained text encoders were also tried in place of the GloVe-based headline tagger (see the tagger section).
+
 ### What the forecast is worth
 
 Pinball loss is not money, so `rangecast/econ.py` puts the forecasts to two uses a desk has every day. Both are
@@ -517,6 +593,26 @@ Five-fold cross-validation of the student against the teacher labels:
 | keyword rules (topic lists, up and down words) | 88.7% (0.69) | | 69.9% (0.62) | |
 | most frequent class | 47.8% | 49.5% | 59.3% | 57.3% |
 
+Pretrained sentence encoders were tried in place of the student (`rangecast tagger-encoders`, same labels and folds):
+
+| tagger | commodity | event | direction | magnitude |
+|---|---|---|---|---|
+| student (GloVe + small transformer, 78,000 parameters) | 91.3% (0.86) | 80.3% (0.55) | 75.1% (0.66) | 77.6% (0.52) |
+| bge-base, frozen, logistic heads | 94.0% (0.90) | 80.9% (0.57) | 75.6% (0.68) | 77.9% (0.49) |
+| bge-small, frozen | 93.9% (0.89) | 80.9% (0.56) | 74.3% (0.67) | 75.6% (0.52) |
+| FinBERT, frozen | 89.7% (0.84) | **82.4% (0.59)** | 74.6% (0.67) | 76.9% (0.55) |
+| MiniLM, frozen | 92.6% (0.86) | 79.9% (0.54) | 70.1% (0.61) | 75.6% (0.47) |
+| bge-small, fine-tuned | 93.5% (0.86) | 77.7% (0.29) | 77.9% (0.70) | **79.6%** (0.41) |
+| FinBERT (110M), fine-tuned | **94.8% (0.90)** | 82.0% (0.51) | **79.4% (0.73)** | 79.2% (0.42) |
+
+Fine-tuned FinBERT tags the commodity and the direction 3.5 and 4.3 points better than the student, but its macro
+F1 for the event and the magnitude is lower: it gains on the frequent classes and loses the rarer event types and
+the largest magnitudes. Since the text gain comes from reports of price moves, a better tagger is unlikely to change
+the forecast; checking that needs a rerun of `text-evaluate` with FinBERT tags, which was not done.
+Frozen encoders with a logistic head are a cheap improvement for the commodity label only. FinBERT is from Araci
+(2019) and the BGE encoders from Xiao et al. (2023); news embeddings work for volatility mostly as a complement to
+the volatility history (Rahimikia, Zohren and Poon 2026), which is also what the adjuster above does.
+
 `rangecast llm-label` repeats the teacher step with any local model behind an OpenAI-compatible endpoint (llama.cpp,
 Ollama, vLLM), so the labels can be checked or replaced with an open model.
 
@@ -612,6 +708,15 @@ rangecast experiments                             # the candidate improvements i
 rangecast horizons                                # range of the next 1, 5 and 10 sessions, about 3 minutes
 rangecast touch CL 85 78                          # chance that crude trades at 85 and 78 within 1, 5 and 10 sessions
 rangecast fatigue                                 # S-N curve, failure hazard, Miner damage, tested levels, about 5 minutes
+pip install -e .[foundation]                      # optional: Chronos, Tiny Time Mixers, LoRA
+rangecast foundation --models ttm                 # TTM forecast as a HAR feature, full walk-forward, about 10 minutes
+rangecast foundation --models ttm --with-trees    # also in the boosted trees, about an hour
+rangecast foundation --models chronos-bolt-small chronos-bolt-base chronos-2   # zero-shot, every 10th day, after evaluate
+rangecast foundation --models chronos-2-joint chronos-2-events chronos-2-day chronos-2-cov --stride 40 --context 256
+rangecast foundation --models chronos-2-cov --context 256   # the covariate model on every 10th day
+rangecast foundation --models chronos-2-lora      # LoRA fine-tuning per block, about 80 minutes on 2 CPU cores
+git clone https://github.com/shiyu-coder/Kronos   # then: rangecast foundation --models kronos-small --kronos-dir Kronos
+rangecast tagger-encoders frozen:BAAI/bge-base-en-v1.5 finetune:BAAI/bge-small-en-v1.5   # needs the Reuters headlines
 git clone https://github.com/mike0sv/Reuters-full-data-set reuters   # 2.3 GB, then: git -C reuters checkout f364f74
 rangecast news-build --reuters-dir reuters        # filters 142,606 commodity headlines into data/, about 3 minutes
 rangecast text-evaluate --text reuters            # news known at the close, about 10 minutes
@@ -633,7 +738,9 @@ session and the events scheduled for it, the close, current volatility and the s
 low in price units. The public energy data end in June 2024,
 so for live use pass a current file with `--csv`.
 
-Tested with Python 3.13, numpy 2.5, pandas 3.0, statsmodels 0.15, torch 2.15 (CPU), scikit-learn 1.9, matplotlib 3.11. The news models download about 130 MB (GloVe vectors, FOMC and MarketWatch texts) on their first run; the Reuters
+Tested with Python 3.13, numpy 2.5, pandas 3.0, statsmodels 0.15, torch 2.15 (CPU), scikit-learn 1.9, matplotlib 3.11. The
+pretrained networks were run with chronos-forecasting 2.3, granite-tsfm 0.3, peft 0.22 and transformers 5.25; they
+download their weights from Hugging Face on first use (Chronos-Bolt base, the largest, is about 0.8 GB). The news models download about 130 MB (GloVe vectors, FOMC and MarketWatch texts) on their first run; the Reuters
 archive is cloned once with git, which verifies it against the pinned commit.
 
 ## Limitations
@@ -674,6 +781,10 @@ archive is cloned once with git, which verifies it against the pinned commit.
 - The trading test uses daily bars, one tick of cost and fills at the limit or the open. Queue position, partial
   fills and the bid-ask spread of each market are not modelled, and a resting limit can be filled less often than a
   trade one tick through it suggests.
+- The pretrained forecasters are scored on every tenth forecast day, because they are slow on a CPU, and were run
+  with their default settings apart from the context length; larger variants (Kronos base, TimesFM, Moirai) and
+  longer fine-tuning were not tried. Their losses against HAR are large enough that tuning is unlikely to reverse
+  them, but that is a judgement, not a test.
 - The ensemble and the gap features were chosen after the first round of results, from eleven candidates that are
   all reported in `results/experiments.csv`. Its gain is large against that number of trials and holds in every
   market and sub-period, but it is not a pre-registered test.
@@ -733,3 +844,26 @@ archive is cloned once with git, which verifies it against the pinned commit.
 - Angelopoulos A., Candès E., Tibshirani R. (2023), Conformal PID control for time series prediction, NeurIPS.
 - Bjursell J., Gentle J., Wang G. (2015), Inventory announcements, jump dynamics, volatility and trading volume in
   U.S. energy futures markets, Energy Economics 48.
+- Ansari A. F. et al. (2024), Chronos: learning the language of time series, Transactions on Machine Learning
+  Research.
+- Ansari A. F. et al. (2025), Chronos-2: from univariate to universal forecasting, arXiv:2510.15821.
+- Ekambaram V. et al. (2024), Tiny Time Mixers (TTMs): fast pre-trained models for enhanced zero/few-shot
+  forecasting of multivariate time series, NeurIPS.
+- Shi Y. et al. (2026), Kronos: a foundation model for the language of financial markets, Proceedings of the AAAI
+  Conference on Artificial Intelligence 40(30).
+- Hu E. et al. (2022), LoRA: low-rank adaptation of large language models, ICLR.
+- Brini A. (2026), Forecasting realized volatility with time series foundation models: a comparison with
+  econometric benchmarks, arXiv:2607.05291.
+- Goel A., Pasricha P., Magris M., Kanniainen J. (2025), Foundation time-series AI model for realized volatility
+  forecasting, arXiv:2505.11163.
+- Zhong Y., Fu Y., Zhu S. (2026), Foundation models do not beat simple volatility benchmarks: evidence from 5000
+  Chinese stocks, Finance Research Letters 110.
+- Christensen K., Siggaard M., Veliyev B. (2023), A machine learning approach to volatility forecasting, Journal of
+  Financial Econometrics 21(5).
+- Zhang C., Zhang Y., Cucuringu M., Qian Z. (2024), Volatility forecasting with machine learning and intraday
+  commonality, Journal of Financial Econometrics 22(2).
+- Rahimikia E., Zohren S., Poon S.-H. (2026), Realised volatility forecasting: machine learning via financial word
+  embedding, arXiv:2108.00480.
+- Xiao S. et al. (2023), C-Pack: packaged resources to advance general Chinese embedding, arXiv:2309.07597 (the BGE
+  encoders).
+- Araci D. (2019), FinBERT: financial sentiment analysis with pre-trained language models, arXiv:1908.10063.

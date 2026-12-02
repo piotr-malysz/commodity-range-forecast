@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from . import calibrate, data, econ, evaluate, experiments, fatigue, features, horizons, llm, news, predict, report, text, textevaluate
+from . import calibrate, data, econ, evaluate, experiments, fatigue, features, foundation, horizons, llm, news, predict, report, text, textevaluate
 from .textmodel import TextAdjuster
 
 
@@ -91,6 +91,36 @@ def cmd_experiments(args) -> None:
     pred.to_csv(out / "experiments_predictions.csv.gz", index=False)
     table.to_csv(out / "experiments.csv", index=False)
     _log(f"wrote {out / 'experiments.csv'}")
+
+
+def cmd_foundation(args) -> None:
+    out = Path(args.out)
+    feat, _ = _features(args)
+    stored = pd.read_csv(out / "predictions.csv.gz", parse_dates=["date", "next_date"])
+    ser = foundation.series(feat)
+    rows = foundation.forecast_rows(ser, stored, args.stride)
+    for name in args.models:
+        if name == "ttm":
+            ttm = foundation.ttm_feature(feat, log=_log)
+            ttm.to_csv(out / "foundation_ttm_forecast.csv.gz", index=False)
+            pred, table = foundation.feature_test(feat, ttm, stored, args.first_test_year, args.step, trees=args.with_trees, log=_log)
+            table.to_csv(out / "foundation_ttm_feature.csv", index=False)
+            _log(f"wrote {out / 'foundation_ttm_feature.csv'}")
+            continue
+        if name == "chronos-2-lora":
+            res = foundation.chronos_lora(ser, rows, args.context, args.lora_steps, args.lora_lr, log=_log)
+        elif name.startswith("chronos"):
+            res = foundation.chronos(ser, rows, name, args.context, log=_log)
+        else:
+            res = foundation.kronos(ser, rows, Path(args.kronos_dir), "Kronos-" + name.split("-")[1], args.samples, log=_log)
+        res.to_csv(out / f"foundation_{name}{'' if args.stride == 10 else f'_s{args.stride}'}.csv.gz", index=False)
+    # forecasts on every 10th day are scored together; other strides (the covariate ablation) separately
+    files = sorted(f for f in out.glob("foundation_*.csv.gz") if "ttm_forecast" not in f.name)
+    for stride in sorted({int(f.name.split("_s")[-1].split(".")[0]) if "_s" in f.name.removeprefix("foundation_") else 10 for f in files}):
+        group = [f for f in files if (f"_s{stride}." in f.name) or (stride == 10 and "_s" not in f.name.removeprefix("foundation_"))]
+        table = foundation.score(stored, [pd.read_csv(f, parse_dates=["date"]) for f in group])
+        table.to_csv(out / ("foundation_scores.csv" if stride == 10 else f"foundation_scores_s{stride}.csv"), index=False)
+        print(table.round(4).to_string(index=False))
 
 
 def cmd_horizons(args) -> None:
@@ -198,6 +228,16 @@ def cmd_llm_train(args) -> None:
     _log("\n" + pd.concat([pd.Series(sample, name="title").str[:70], tags], axis=1).to_string(index=False))
 
 
+def cmd_tagger_encoders(args) -> None:
+    from . import encoders
+    labeled = llm.labeled_headlines(news.load_reuters(Path(args.data)))
+    table = encoders.run(labeled, args.encoders, log=_log)
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    table.to_csv(out / "tagger_encoders_cv.csv", mode="a", header=not (out / "tagger_encoders_cv.csv").exists(), index=False)
+    print(table.round(3).to_string(index=False))
+
+
 def cmd_llm_label(args) -> None:
     heads = news.load_reuters(Path(args.data))
     titles = heads["title"].drop_duplicates().sample(args.n, random_state=args.seed).tolist()
@@ -285,6 +325,9 @@ def main(argv=None) -> None:
     p.set_defaults(func=cmd_news_build)
     p = sub.add_parser("llm-train")
     p.set_defaults(func=cmd_llm_train)
+    p = sub.add_parser("tagger-encoders", help="cross-validate pretrained Hugging Face encoders as the headline tagger")
+    p.add_argument("encoders", nargs="+", help="frozen:<model> or finetune:<model>, e.g. frozen:BAAI/bge-base-en-v1.5")
+    p.set_defaults(func=cmd_tagger_encoders)
     p = sub.add_parser("llm-label")
     p.add_argument("--url", default="http://localhost:11434/v1")
     p.add_argument("--model", required=True)
@@ -324,6 +367,19 @@ def main(argv=None) -> None:
     p.add_argument("--first-test-year", type=int, default=2010)
     p.add_argument("--step", type=int, default=2)
     p.set_defaults(func=cmd_experiments)
+    p = sub.add_parser("foundation", help="pretrained time-series networks: as forecasters and the TTM forecast as a feature")
+    p.add_argument("--models", nargs="+", default=["ttm", "chronos-bolt-small", "chronos-2"],
+                   choices=["ttm", *foundation.CHRONOS, "kronos-small", "kronos-mini"])
+    p.add_argument("--stride", type=int, default=10, help="forecast every n-th row of the walk-forward (the networks are slow on a CPU)")
+    p.add_argument("--context", type=int, default=512)
+    p.add_argument("--samples", type=int, default=20, help="Kronos: sampled candles per forecast")
+    p.add_argument("--kronos-dir", default="Kronos", help="clone of github.com/shiyu-coder/Kronos")
+    p.add_argument("--with-trees", action="store_true", help="ttm: also refit the boosted trees with and without the TTM column")
+    p.add_argument("--lora-steps", type=int, default=300)
+    p.add_argument("--lora-lr", type=float, default=1e-4)
+    p.add_argument("--first-test-year", type=int, default=2010)
+    p.add_argument("--step", type=int, default=2)
+    p.set_defaults(func=cmd_foundation)
     p = sub.add_parser("calibrate", help="recalibrate and rescore the stored walk-forward predictions")
     p.set_defaults(func=cmd_calibrate)
     args = parser.parse_args(argv)

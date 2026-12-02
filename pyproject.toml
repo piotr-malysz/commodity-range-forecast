@@ -18,6 +18,7 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "ruff>=0.6"]
+foundation = ["chronos-forecasting>=2.2", "peft>=0.17", "granite-tsfm>=0.3"]
 
 [project.scripts]
 rangecast = "rangecast.cli:main"
