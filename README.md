@@ -27,6 +27,14 @@ Most of the skill comes from current volatility; scheduled events (OPEC, FOMC) h
 limit orders at the forecast band fill as often as forecast but lose money. Commodities do not fatigue: the chance of
 a large move is highest right after one and then decays, like aftershocks.
 
+![WTI: forecast intervals for tomorrow's high](results/example_cl.png)
+
+*WTI in the first half of 2024: the 50 % and 90 % intervals for tomorrow's high (HAR quantile regression) against the actual high.*
+
+![Coverage of the 90 % interval by market](results/coverage_by_market.png)
+
+*Share of outcomes inside the 90 % interval in each market, pooled and recalibrated per market.*
+
 ## How it was done
 
 - **Price layer:** from volatility scaling and a HAR quantile regression with a scheduled-event calendar up to a
@@ -41,17 +49,6 @@ a large move is highest right after one and then decays, like aftershocks.
 - [DETAILS.md](DETAILS.md): the problem, evaluation, data, every result (calibration, what else was tried, pretrained
   networks, the value of the forecast, the Wöhler curve), the news model, all commands, limitations and references
 - `results/`: tables and figures from the stored predictions
-
-## Quick start
-
-```bash
-pip install -e .                                  # or pip install -r requirements-lock.txt
-rangecast download
-rangecast evaluate                                # walk-forward 2010-2026, about 10 minutes on 2 CPU cores
-rangecast predict --model ensemble --calibrated CL   # quantiles of tomorrow's high and low
-rangecast touch CL 85 78                          # chance that crude trades at 85 and 78 within 1, 5 and 10 sessions
-pytest
-```
 
 ## Data and licence
 
