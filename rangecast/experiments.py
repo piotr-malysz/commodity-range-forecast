@@ -2,7 +2,7 @@
 
 Every candidate is scored on the pinball loss of the high and the low together, against the HAR quantile regression
 with events, before and after the per-market recalibration. Candidates that do not survive are kept in the table,
-so the README can say what was tried.
+so DETAILS.md can say what was tried.
 """
 
 from __future__ import annotations
