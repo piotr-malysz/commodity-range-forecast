@@ -17,15 +17,16 @@ headlines help only because many of them report the overnight price move.
 | Pinball loss, recalibrated ensemble against the volatility-scaled benchmark | 2.3-2.9 % lower |
 | The same against the HAR quantile regression | 0.7 % lower (DM t = 7.8), better in every market |
 | Median error of the forecast high: ensemble / "high = today's close" | 0.65 % / 1.09 % of price |
-| Coverage of the 90 % interval, by market | 89.5-91.4 % |
+| Coverage of the 90 % interval, counted for the high and for the low separately, by market | 89.5-91.4 % |
 | Days a position sized on the 95 % quantile breaches its intraday risk budget: model / fixed percentage stop | 4.1-5.6 % / 0.2 % (gold) to 12 % (natural gas) |
 | Chance of a move above 3 sigma the session after one | 11.3 %, against 3.1 % on average |
 | Pretrained time-series networks (Chronos-Bolt, Chronos-2, Kronos) against HAR | worse, zero-shot or fine-tuned |
 | Overnight headline tags from a distilled transformer: range gain / direction of the next close | 1.0 % (DM t = 3.3) / 55.1 % right, all from reports of price moves |
 
-Most of the skill comes from current volatility; scheduled events (OPEC, FOMC) help on the days they happen. Resting
-limit orders at the forecast band fill as often as forecast but lose money. Commodities do not fatigue: the chance of
-a large move is highest right after one and then decays, like aftershocks.
+The high and the low have an interval each, so the coverage is not the share of days on which the whole session
+stayed in one band. Most of the skill comes from current volatility; scheduled events (OPEC, FOMC) help on the days
+they happen. Resting limit orders at the forecast band fill as often as forecast but lose money. Commodities do not
+fatigue: the chance of a large move is highest right after one and then decays, like aftershocks.
 
 ![WTI: forecast intervals for tomorrow's high](results/example_cl.png)
 

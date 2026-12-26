@@ -41,7 +41,7 @@ price forecast and tests honestly whether it adds anything.
 **Headline results.** The best price model, an average of a quantile regression, an MLP and gradient-boosted trees,
 recalibrated online per market, beats a volatility-scaled benchmark by 2.3-2.9% and the HAR quantile regression by
 0.7% (DM t = 7.8, better in every market), and the naive "high = close" by 40% in median error. Its 90% intervals
-hold 89.5-91.4% of outcomes in every market. Pretrained time-series networks (Chronos-Bolt, Chronos-2, Kronos) lose to the HAR
+hold 89.5-91.4% of outcomes in every market, counted for the high and for the low separately. Pretrained time-series networks (Chronos-Bolt, Chronos-2, Kronos) lose to the HAR
 model as forecasters, zero-shot or fine-tuned; the volatility forecast of the smallest of them, Tiny Time Mixers,
 added as one more feature, improves the high by 0.5% (t = 3.9) and the ensemble by 0.25% (t = 5.2). Sized on its 95% quantile, a position breaches its intraday risk budget
 on 4.1-5.6% of days in every market, against 0.2-12% with a fixed percentage stop. As a trading signal the band is
@@ -120,7 +120,8 @@ training window.
   2010 to 2026. No forecast uses data from its own test period.
 - Pinball loss averaged over the seven quantiles, in percent of price. Skill is the reduction of that loss relative
   to a benchmark.
-- Coverage of the 80% and 90% intervals.
+- Coverage of the 80% and 90% intervals, for the high and for the low separately. How often both held on the same day is
+  not reported.
 - Diebold-Mariano statistics against `har_quantile` on the daily sum of losses across markets (Newey-West, 5 lags).
   Negative values mean the model is worse than `har_quantile`.
 - Tail backtests of the 5% and 95% quantiles of the high and the low in every market: Kupiec (1995) for the rate of
